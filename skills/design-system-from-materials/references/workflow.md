@@ -1,0 +1,657 @@
+# Creating a design system from provided materials
+
+## 1. Purpose
+
+This document defines the autonomous process an agent follows to create a new design system for the
+Atonce platform. The input is design system materials and examples of product screens. The result is
+a finished local project, a platform package, a showcase for review, a set of components and the
+ported screens.
+
+The scaffold sets a proven platform contract: React, TypeScript, Tailwind, tokens, theme/appearance,
+inspector types, Variants, labels, component structure, relative asset paths, a local showcase and
+checks. The new system uses the same mechanisms but gets its own visual language, tokens, components
+and product sections from the provided materials.
+
+The process is optimized for these goals:
+
+- do not read every source in full before its structure is clear;
+- write the full dependency plan once, then carry it out without unnecessary stops;
+- port foundations, tokens, typography, icons and assets first;
+- build and check a small vertical slice early;
+- continue the implementation automatically after the slice;
+- safely run independent groups of components and screens in parallel;
+- make reversible technical decisions without asking;
+- keep local visual review possible at every stage.
+
+## 2. Input materials
+
+The user provides one or more sources.
+
+### 2.1. Design system sources
+
+These are usually links to Figma libraries or separate Figma files that contain:
+
+- variables and modes;
+- typography;
+- icons of different families;
+- illustrations, images, animations and fonts;
+- component sets and standalone components;
+- examples of component usage;
+- documentation pages and composition patterns.
+
+There can be several sources. Treat them as one system, but keep track of where each decision came
+from, and do not merge entities that share a name without checking their role.
+
+### 2.2. Example screens
+
+The user also provides screens that are ported into the system later:
+
+- links to Figma pages, sections, frames or prototypes;
+- a collection of screenshots;
+- local images;
+- any other source from which the screen composition can be recovered.
+
+The screens are needed at two stages:
+
+1. At the start, to set the priority of components, sections and assets.
+2. After the design system is ready, to plan and implement each screen in turn by the established
+   rules.
+
+Example screens do not mean that the agent starts by building them. The shared system comes first,
+the product pages after it.
+
+### 2.3. Project parameters
+
+The user names the folder in which to create the project. The name of that folder is the name of the
+project. If no extra priorities, platforms or themes are given, derive them from the design system
+materials and the example screens.
+
+## 3. Autonomy and decisions without stops
+
+Do not ask for confirmation of each name, mapping, folder structure, set of props, variant or small
+mismatch between sources. Choose the most semantic, consistent and reversible option and carry on.
+
+Order of sources when making a decision:
+
+1. The current design system materials.
+2. A repeated pattern in component sets and usage examples.
+3. The example product screens.
+4. The platform and engineering rules of the scaffold.
+5. The smallest public API, without extra variants and exceptions.
+
+When sources disagree:
+
+- choose the most current and most systematic version;
+- leave out entities that are clearly legacy, deprecated, OLD or duplicates;
+- record the decision in the working log;
+- continue the implementation without waiting for the user.
+
+A question to the user is allowed only for a real blocker: there is no access to a required source,
+a needed file was not provided, the action needs new permissions, or no safe decision is possible
+without irreversible data loss. In every other case ambiguity is not a reason to stop.
+
+## 4. Project name and asset namespace
+
+Every project has one asset namespace.
+
+1. Take the name of the project's root folder.
+2. Convert it to lower-case `kebab-case`.
+3. Create an asset folder with that name inside the project.
+4. Use its name in all relative runtime paths.
+
+Example:
+
+```text
+Acme-mobile/              project root
+└── acme-mobile/         asset namespace
+```
+
+The canonical path in components:
+
+```tsx
+<Icon name="./acme-mobile/icons/outline/file.svg" />
+<Image src="./acme-mobile/images/dashboard-cover.webp" />
+```
+
+For the project `Acme Design System/` the asset namespace is `acme-design-system/`, and links start
+with `./acme-design-system/`.
+
+This contract gives the same links locally and on the platform. The local dev server must resolve at
+least:
+
+```text
+/<asset-namespace>/...
+/asset-manager/<asset-namespace>/...
+```
+
+Inside the asset namespace, files can be organized by type, family, domain or source. Folders help
+people and the asset picker, but they do not define the public API or how a file is rendered.
+
+## 5. Economical source research
+
+Do not start by reading every Figma page and every component node in full. Build a map of the
+sources first, then open only the parts that are needed.
+
+### 5.1. First pass: inventory
+
+For each provided link:
+
+1. Get the file name and, if available, its version or last modified date.
+2. Read only the list of top-level pages and sections.
+3. Record their names, node IDs and likely role.
+4. Find the pages with variables, foundations, typography, icons, illustrations, images, components,
+   documentation and examples.
+5. Mark possible legacy/OLD pages, but do not read them in detail yet.
+
+The result of the first pass is a short source map, not a full dump of the Figma tree.
+
+### 5.2. Second pass: selective reading
+
+Read pages in dependency order:
+
+1. Variables, modes, foundations and typography.
+2. Icons and other base assets.
+3. The component catalogue and component-set axes.
+4. Documentation and examples needed to interpret the API.
+5. Example screens, only to set priorities and find repeated compositions.
+
+Explore a large page through its list of child sections or component sets first. Request the full
+tree only for a chosen node. Do not load all variants and all instances when the API can be reliably
+recovered from component properties, representative variants and examples.
+
+### 5.3. Working registry
+
+During research keep a local registry:
+
+| ID | Source | Page/section/node | Content | Dependencies | Planned result |
+|---|---|---|---|---|---|
+| `TOK-01` | Figma library A | Variables | semantic colors | — | `styles/theme.css` |
+| `ICO-01` | Figma library A | Outline icons | 24px UI glyphs | colors | `icons/outline/` |
+| `CMP-01` | Figma library B | Buttons | action component set | tokens, icons | `Button.tsx` |
+
+The registry does not have to become permanent documentation of the system. If it is stored in the
+project, mark it as local-only with the orange label.
+
+## 6. Full migration plan
+
+After the selective research, write the full migration plan before mass implementation starts. The
+plan does not list every small step, but it must hold all dependencies, waves, checkpoints,
+ownership and completion criteria.
+
+### 6.1. Required sequence
+
+```text
+0. project bootstrap and local showcase
+        ↓
+1. variables → tokens → typography → themes/appearance
+        ↓
+2. icons → icon validation/repair → Icon
+        ↓
+3. fonts, illustrations, images, animations and asset renderers
+        ↓
+4. inspector vocabulary, Text, layout primitives and other foundations
+        ↓
+5. vertical slice → full check → message to the user
+        ↓
+6. the remaining core components in independent waves
+        ↓
+7. product sections and page composition rules
+        ↓
+8. plans of individual screens → screen implementation
+        ↓
+9. overall integration and final check
+```
+
+Tokens and icons are the first design system entities to port. Components must not be implemented
+in bulk on temporary raw values, approximate colors or local SVG copies.
+
+### 6.2. What the plan records
+
+- the root folder and the asset namespace;
+- the list of sources and their priority;
+- token collections, themes and appearance;
+- icon and asset families;
+- the catalogue of core components;
+- internal primitives and public components;
+- dependency groups between components;
+- the contents of the vertical slice;
+- independent work packages;
+- the order in which screens are ported;
+- the check commands and the Definition of Done of each wave.
+
+Save the plan locally in `memos/` or `docs/` and give it the orange local-only label. A finished
+plan needs no separate approval before the start: say that the plan is written and begin the
+implementation.
+
+## 7. Using parallel-workers
+
+Use `parallel-workers` only for several similar and truly independent tasks. The coordinating agent
+stays responsible for the overall plan, the shared contracts, the integration and the final check.
+
+### 7.1. Suitable tasks
+
+- an independent audit of different Figma libraries or pages by one scheme;
+- export and normalization of independent icon/asset families;
+- groups of components, once their shared tokens and primitives are stable;
+- several screens, once core components, sections and page rules are ready;
+- a parallel final check of different parts of the catalogue.
+
+### 7.2. What must not run in parallel without split ownership
+
+- simultaneous edits of `styles/theme.css`;
+- the base vocabulary of inspector types;
+- the shared `Text`, `Icon`, `Group`, `Section` and `Sticky` contracts;
+- one and the same component or product section;
+- the shared registry, the build configuration and the final integration;
+- screens where one depends on a decision of another that is not ready yet.
+
+### 7.3. Worker ledger
+
+Before starting workers, the coordinator creates a task list with stable IDs and the states
+`pending`, `running`, `completed`, `failed`. Each worker gets:
+
+- the exact goal and the input sources;
+- the files it may change and its exclusive ownership;
+- the shared architecture contract;
+- the format of the result;
+- the same acceptance criteria;
+- a ban on changing other workers' files and on creating subagents of its own;
+- a requirement to report changes, checks, decisions and blockers.
+
+The number of workers is limited by the available concurrency; one slot stays with the coordinator.
+After each wave the coordinator checks all artifacts, resolves mismatches and runs the shared check.
+Parallel work does not replace sequential integration.
+
+## 8. Project implementation
+
+### 8.1. Bootstrap
+
+Before porting the catalogue, create in the given folder:
+
+- the platform structure of a design system;
+- `ds.json` with the mode `tailwind-named`;
+- `styles/theme.css`, `styles/source.css`, `styles/build.css` and the root `styles.css`;
+- `themes.json` and `resolutions.json`;
+- the vocabulary of inspector types from the scaffold (`components/types.ts`);
+- `AGENTS.md` and `rules/`;
+- the asset namespace;
+- the local showcase infrastructure;
+- one set of build, typecheck and check commands.
+
+The bootstrap must build before components are imported in bulk.
+
+### 8.2. Hiding the scrollbar globally
+
+The root `styles.css` must contain global rules that hide the scrollbar on platform screens:
+
+```css
+* {
+    scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+    display: none;
+}
+```
+
+The first rule hides the scrollbar in Firefox, the second in WebKit/Blink browsers. These rules
+change only how the scrollbar is shown: page scrolling, wheel, touch and programmatic scroll must
+keep working. Do not replace them with `overflow: hidden` and do not disable the page-level scroll
+owner.
+
+The rules must apply both in the local showcase and on the platform, through the one root
+`styles.css`.
+
+### 8.3. Foundations, tokens and typography
+
+Port the current variables and typography, leave out legacy/OLD modes and create a semantic Tailwind
+vocabulary. `styles/theme.css` is the only hand-maintained source of visual values.
+
+Required rules:
+
+- components are styled only with named Tailwind utilities;
+- raw colors, arbitrary values and inline visual styles are forbidden;
+- themes and appearance are set through CSS variables and root attributes;
+- the platform host, not each component, sets `data-theme` and `data-appearance`;
+- classes for prop values come from explicit lookup tables;
+- a missing role gets a new semantic token, not an approximate substitute.
+
+### 8.4. Icons and assets
+
+After tokens, port the icon families and the other assets into the asset namespace. The full local
+path is the identity of an asset; no TypeScript registry of names is created.
+
+Any organization works, for example:
+
+```text
+<asset-namespace>/
+  fonts/
+  icons/
+    outline/
+    solid/
+    duotone/
+    brands/
+  illustrations/
+  images/
+  animations/
+```
+
+This is an example, not a required layout. Components receive the full path
+`./<asset-namespace>/...`; the folder does not define how a file is rendered.
+
+### 8.5. Core components
+
+Once the foundations are stable, implement components in dependent waves:
+
+1. `Text`, `Icon`, `Image` and layout primitives.
+2. Actions and controls.
+3. Fields.
+4. Feedback and status components.
+5. Cells, lists and cards.
+6. Overlays, dialogs, sheets and navigation.
+7. `Section`, `Sticky` and page-level compositions.
+
+The actual catalogue is defined by the source library. This order sets the dependencies; it does not
+oblige you to create components that the sources do not have.
+
+## 9. Automatic icon validation and repair
+
+Check every imported icon asset before it is used. The minimal validator must detect:
+
+- an invalid SVG document or a missing `viewBox`;
+- dangerous `script`, `iframe`, `object`, `embed` and event handlers;
+- external `href` and `xlink:href`;
+- case-insensitive path collisions;
+- broken or missing referenced assets;
+- an incomplete pair of semantic duotone layers;
+- an incompatible format or extension;
+- empty geometry and a file that cannot be rendered.
+
+Repair recoverable problems without asking:
+
+- re-export a damaged file from the source Figma node;
+- normalize the SVG root, namespace and `viewBox` from the known intrinsic dimensions;
+- remove service data that is safe to drop and forbidden executable content;
+- inline or localize an external dependency;
+- fix a case collision with deterministic naming and update the usages;
+- restore `fill="none"` on stroke-only shapes when correct inline rendering needs it;
+- bring new file names to `kebab-case` without renaming usages that are already published.
+
+If an SVG cannot be safely repaired, re-export it in a supported fixed-color format and keep its
+visual identity. A problem with one icon must not stop the whole migration and does not need a
+question to the user. Record every automatic repair in the local migration log.
+
+After the import, the separate icon and asset path checks must pass.
+
+## 10. Vertical slice
+
+Before the catalogue is implemented in bulk, build one end-to-end example that proves all the main
+contracts work.
+
+The slice must include:
+
+- the real token vocabulary and typography;
+- at least two themes, if the source system has them;
+- every appearance present in the source materials;
+- `Text`, `Icon`, one action/control and a layout primitive;
+- a single-color, duotone or multicolor icon;
+- an illustration or image;
+- `Section` and one meaningful product section;
+- a page made of several sections;
+- a top or bottom `Sticky`;
+- a component with meaningful Variants;
+- inspector controls for all supported types;
+- a local preview and the full check.
+
+### Checkpoint after the slice
+
+When the slice is ready, send the user an interim message:
+
+- where the project is;
+- which command starts the local showcase;
+- which local URL to open;
+- which themes, appearance, components, assets and screen are already available;
+- which checks passed;
+- what the next wave will implement.
+
+This message is a notice, not a request for approval. Do not wait for an answer; continue with the
+migration plan, so the user can open the showcase and look at the result in the meantime.
+
+## 11. Local showcase
+
+The local showcase from the scaffold (`dev/`, `npm run dev`) must work in the project root. Minimum
+capabilities:
+
+### Components
+
+- find the public files in `components/` automatically;
+- render `<Name>Preview`;
+- show the path, the description and `@labels`;
+- show props, TypeScript types and `PropMeta` (`label`, `hidden`, `hideable`);
+- show the component source code;
+- switch theme, appearance and viewport.
+
+### Screens
+
+- find the root `.tsx` screens automatically;
+- open them in an artboard with the sizes from `resolutions.json`;
+- support the needed zoom;
+- check page scroll, Sticky, overlays and full-height behaviour.
+
+### Assets
+
+- show the whole content of the asset namespace;
+- group files by their physical folders;
+- copy the canonical path `./<asset-namespace>/...`;
+- render icons, images and illustrations in the supported formats.
+
+In the showcase Tailwind is built from `styles/source.css` and `styles/theme.css`, not only read
+from the prebuilt `styles/build.css`. The showcase chrome uses separate dev classes and does not mix
+with the utilities and tokens of the design system.
+
+## 12. Platform package and the orange local-only label
+
+The project tree must clearly separate design system files from local infrastructure.
+
+The platform package includes:
+
+- `components/`;
+- `styles/` and the root `styles.css`;
+- the asset namespace;
+- `rules/` and `AGENTS.md`;
+- the root screen files;
+- `themes.json`, `resolutions.json` and `ds.json`;
+- other files that the platform imports or reads directly.
+
+Files and folders that must not be uploaded to the platform get the standard orange/excluded label
+in the upload interface, as in the scaffold. These are:
+
+- `dev/` and other files of the local showcase;
+- `dist/`;
+- `docs/` and `memos/`;
+- `node_modules/`;
+- temporary scripts, snapshots, exports, reports and migration logs;
+- package-manager and build configuration, when only the local showcase needs it.
+
+Permanent scripts that are part of the maintained build/check workflow are classified by the real
+contract of the platform package; one-off helpers are always local-only. The orange label means
+excluded from upload, not low quality or work in progress.
+
+Before the final handover, check that no imported platform file is marked local-only by mistake and
+that no local dependency gets into the platform package.
+
+## 13. Component contracts
+
+### Inspector vocabulary
+
+Use the vocabulary from the scaffold (`components/types.ts`):
+
+| Type | Control |
+|---|---|
+| `'a' \| 'b' \| 'c'` | select |
+| `boolean` | switch |
+| `number` | number field |
+| `Text` | text field |
+| `Multiline` | textarea |
+| `Color` | colour picker |
+| `DateString` | calendar |
+| `ImagePath` | image picker |
+| `Range<Min, Max, Step>` | bounded number |
+| `Text[]` | reorderable list of strings |
+| `{ … }[]` | list of editable objects |
+
+Editable content is passed through props. `children` are used only for structural composition.
+`PropMeta<Props>` supports `label`, `hidden` and `hideable` and is tied to the props through
+`satisfies`.
+
+### Labels and discovery
+
+Every public component starts with a doc comment: the first line describes its meaning, then comes
+`@labels`.
+
+- `core` — components of the core;
+- `section` — self-contained page sections;
+- `subcomponent` — parts of a composition that are not meant to be used on their own;
+- group labels — for finding related families.
+
+The core `Section` gets `core, section`; product sections get `section` without `core`.
+
+### Variants
+
+Variants are a few meaningful starting configurations, not a matrix of all props, themes, sizes and
+transient states. A component with no starting configurations that differ in meaning may have no
+Variants. The Preview covers more states and serves to check the API.
+
+Variant entries must be self-contained and fit for the platform to copy: literal values, with no
+local constants, handlers or hidden dependencies.
+
+## 14. Sections, pages and Sticky
+
+A page is assembled from self-contained meaningful sections. For each screen:
+
+1. First find ready components with `@labels section`.
+2. Create the missing reusable product sections in `components/`.
+3. Check the sections on their own.
+4. Only then assemble the root screen in the right order.
+
+The screen owns page order, navigation, Sticky chrome and modal/system layers. A product section
+owns its inner product composition and editable props. The core `Section` centralizes the shared
+geometry, surface, padding, headings, actions and accordion behaviour, but its concrete visual API
+is derived from the new design system.
+
+A content page has one page-level scroll owner. The inner content wrapper does not create a second
+scroll container. A fixed-viewport screen is a separate, explicitly described type.
+
+`Sticky` is the shared structural mechanism for top and bottom chrome; it measures its dynamic
+height and reserves the space at the right scroll owner. Screens do not create their own fixed
+wrappers or ad hoc z-index conventions.
+
+## 15. Porting screens
+
+Port screens only after core components, Sections, Sticky, page rules and the main assets are ready.
+
+### 15.1. Full plan of one screen
+
+Before writing code, plan the screen in full:
+
+1. Determine the theme, appearance, viewport and page type.
+2. Separate normal flow, top/bottom chrome, overlays, sheets, dialogs and keyboard layers.
+3. Determine the sections and their order.
+4. Find the existing product sections and core components.
+5. Record the concrete props, Variants, tokens and asset paths.
+6. Identify the missing reusable sections and core API gaps.
+7. Close a shared core gap before dependent screens are implemented in parallel.
+8. Save the finished component tree and acceptance criteria.
+9. Then implement the screen as a whole.
+
+Do not start coding half of a screen while the other half is not yet analysed. This reduces
+duplicated sections and accidental changes to the core API.
+
+### 15.2. Parallel screens
+
+Several screens can go to `parallel-workers` when:
+
+- their full plans are ready;
+- the shared core contracts are stable;
+- shared sections are already implemented or have one assigned owner;
+- workers get non-overlapping sets of screen and section files;
+- all of them use the same page rules and acceptance criteria.
+
+After the wave the coordinator compares reuse, names, labels, Variants, tokens and composition, then
+runs the shared check. A shared pattern that was found goes into a shared component once; it is not
+copied between screens.
+
+## 16. Checks and gates
+
+The local `check` must verify, in order:
+
+- asset paths and that the files exist;
+- icon validity and safety;
+- the Tailwind/CSS build;
+- TypeScript;
+- component doc comments and labels;
+- the shape of component files and exports;
+- Section contracts;
+- literal Variants;
+- inspector vocabulary and metadata;
+- the build of the local showcase.
+
+Also check:
+
+- themes × appearance;
+- the supported viewport sizes;
+- long, empty, disabled, loading, error and selected states;
+- page scroll and Sticky compensation;
+- no visible scrollbar while scrolling still works in Firefox and WebKit/Blink;
+- overlays and stacking;
+- async readiness and capture;
+- the WebGL drawing buffer, if used;
+- accessibility semantics, focus and accessible names;
+- no raw visual values and no unknown Tailwind utilities.
+
+Main gates:
+
+| Gate | Ready when |
+|---|---|
+| Foundation | tokens, typography, themes, appearance, Text and Icon are stable |
+| Slice | the vertical slice works in the local showcase, the check passes |
+| Core | all planned core components and previews are ready |
+| Sections | the Section contract and the reusable product sections are ready |
+| Screens | all screens are planned, implemented and checked |
+| Final | the shared check, the visual matrix and the platform package are ready |
+
+A gate records technical readiness and does not require a stop for manual approval, unless the user
+asked for one in advance.
+
+## 17. Reporting during the work
+
+Tell the user only about significant states:
+
+- the source map and migration plan are ready, the implementation has started;
+- the vertical slice is ready and available locally;
+- a large component or screen wave is finished;
+- the whole project is ready;
+- a real blocker appeared that cannot be resolved autonomously.
+
+Interim messages must not turn into requests for confirmation. They contain the current result, how
+to check it and the stage that is carried out next.
+
+## 18. Definition of Done
+
+The work is done when:
+
+- all provided sources are covered in the source map;
+- the current tokens, typography, themes and appearance are ported;
+- icons and assets are local, checked and have no external runtime dependencies;
+- the asset namespace matches the kebab-case name of the project folder;
+- components use only semantic Tailwind utilities;
+- inspector types, metadata, labels, previews and Variants match the platform contract;
+- pages consist of reusable sections and use the shared Sticky;
+- the root `styles.css` hides the scrollbar without disabling scrolling;
+- all planned screens are implemented;
+- the local showcase shows components, screens and assets;
+- local-only files carry the orange/excluded label;
+- the full check and the visual matrix pass;
+- the platform package holds no local showcase, temporary materials or extra dependencies;
+- the final report contains the project path, the start commands, the showcase URL, the checks that
+  were run and the autonomous decisions that were made.

@@ -1,0 +1,17 @@
+{
+  "default": "light",
+  "themes": [
+    {
+      "id": "light",
+      "enabled": true,
+      "name": "Light",
+      "colorScheme": "light"
+    },
+    {
+      "id": "dark",
+      "enabled": true,
+      "name": "Dark",
+      "colorScheme": "dark"
+    }
+  ]
+}

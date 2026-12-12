@@ -1,0 +1,18 @@
+@import "./styles/build.css";
+
+:root {
+  color-scheme: light;
+  background: var(--color-bg-app);
+  color: var(--color-text-default);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}

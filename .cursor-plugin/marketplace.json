@@ -1,0 +1,12 @@
+{
+  "name": "atonce-skills",
+  "owner": { "name": "Atonce" },
+  "metadata": { "description": "Skills for doing Atonce work with an AI agent." },
+  "plugins": [
+    {
+      "name": "atonce",
+      "source": ".",
+      "description": "Skills for doing Atonce work with an AI agent."
+    }
+  ]
+}

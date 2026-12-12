@@ -1,0 +1,9 @@
+{
+  "name": "atonce",
+  "description": "Skills for doing Atonce work with an AI agent.",
+  "author": {
+    "name": "Atonce"
+  },
+  "repository": "https://github.com/atonce-one/atonce-skills",
+  "skills": "./skills/"
+}
