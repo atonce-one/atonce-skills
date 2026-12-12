@@ -11,12 +11,12 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { zipOf } from './atonce-upload.mjs';
-import { isMain, loadEnv } from './project.mjs';
+import { atonceUrl, explain, isMain, loadEnv } from './project.mjs';
 
 const REFERENCE_DIR = '_reference';
 const HINTS = {
   401: 'The key in ATONCE_API_TOKEN is wrong, revoked or expired.',
-  403: 'The key lacks the ds:read scope. Create a key with ds:read (see the README).',
+  403: 'The key lacks the ds:read scope. An organization admin can create a key with ds:read at <ATONCE_URL>/profile/organization.',
   404: 'There is no design system with that name, or the key\'s organization may not read it.',
 };
 
@@ -101,8 +101,7 @@ const fail = async (response, name) => {
 
 const download = async (root, input) => {
   const name = nameFrom(input);
-  const base = process.env.ATONCE_URL.replace(/\/+$/, '');
-  const response = await fetch(`${base}/api/v1/design-systems/${encodeURIComponent(name)}/download`, {
+  const response = await fetch(`${atonceUrl()}/api/v1/design-systems/${encodeURIComponent(name)}/download`, {
     headers: { Authorization: `Bearer ${process.env.ATONCE_API_TOKEN}` },
   });
   if (!response.ok) await fail(response, name);
@@ -153,7 +152,7 @@ const main = async () => {
 
 if (isMain(import.meta.url)) {
   main().catch((error) => {
-    console.error(error.message);
+    console.error(explain(error));
     process.exit(1);
   });
 }

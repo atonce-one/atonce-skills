@@ -13,11 +13,13 @@ Never ask them to run commands you can run yourself.
 
 `references/workflow.md` is the full process and the contract. Read it once, in full, before you
 start. This file only adds what the workflow leaves open: the starting project, the reference,
-tokens, and upload.
+tokens, and upload. Where the workflow says not to stop for questions, the two questions this file
+asks (which reference, whether to upload) are the exceptions.
 
 ## Inputs
 
-- **Project folder.** Its name is the design system name; kebab-case of it is the asset namespace.
+- **Project folder.** The kebab-case of its name (`Acme Mobile` → `acme-mobile`) is the design
+  system name on Atonce and the asset namespace. The name needs Latin letters or digits.
 - **Figma links.** One or more design system libraries, and the screens to implement.
 - **Tokens**, in `<project>/.env` (see below).
 - **Reference** (optional). The name of an Atonce design system, or a link to it, to use as a worked
@@ -27,7 +29,9 @@ tokens, and upload.
 
 The scaffold is the `scaffold/` folder next to this file. It is a small design system that already
 runs: the local tooling (`dev/`, `scripts/`, `vite.config.ts`, `package.json`, `tsconfig.json`), the
-checks, a neutral starter theme, one starter icon and the `Showcase` tooling component.
+checks, a neutral starter theme, one starter icon, the `Icon` component and the `Showcase` tooling
+component. It needs Node.js 20.19 or newer (22.12 or newer on the 22 line); check `node --version`
+first and tell the user to install Node.js if it is missing or older.
 
 1. Copy everything in `scaffold/`, dotfiles included, into the project folder.
 2. In the project folder run `npm install`, then `npm run check`. It must pass with no edits. The
@@ -36,9 +40,12 @@ checks, a neutral starter theme, one starter icon and the `Showcase` tooling com
    components, screens, assets and tokens, so you and the user can look at every step locally.
    Stop it when you finish.
 4. Build from the user's materials (sections 3 and 4 below). Replace the starter theme in
-   `styles/theme.css`, keep `Showcase` (it must stay labelled `tooling`), delete
-   `<namespace>/icons/base/starter.svg` once real icons exist, and write `AGENTS.md`, `rules/`,
-   components, screens and assets fresh.
+   `styles/theme.css`, keep `Icon` and `Showcase` (`Showcase` must stay labelled `tooling`), and
+   write `AGENTS.md`, `rules/`, components, screens and assets fresh.
+5. Icons live in family folders, `<namespace>/icons/<family>/`, named in lower-case letters. For
+   each family folder `Showcase` needs one prop `<family>Icon?: IconAssetPath`; the check names a
+   missing one. Once real icons exist, delete the whole `<namespace>/icons/base/` folder and the
+   `baseIcon` prop.
 
 Do not edit the checks to make them pass. A failing check names what to fix.
 
@@ -79,12 +86,14 @@ All secrets live in `<project>/.env`, which is git-ignored and never uploaded.
    If they paste it into the chat, write it into `.env` yourself. If they would rather fill in the
    file, open it for them (`open -e .env` on macOS, `notepad .env` on Windows) and say: paste each
    value right after its `=`, with no spaces and no quotes, save, and tell me when it is done.
-3. Never print a token back, never put one in any other file, a commit, or a command line.
+3. Never print a token back, never put one in any other file, a commit, or a command line. To use
+   one in a command, load `.env` into the shell (`set -a; . ./.env; set +a`) and pass the variable,
+   for example `-H "X-Figma-Token: $FIGMA_ACCESS_TOKEN"`.
 
 `FIGMA_ACCESS_TOKEN` is needed before the first Figma read. `ATONCE_URL` and `ATONCE_API_TOKEN` (with
-`ds:read`) are needed as soon as a reference is wanted. `ATONCE_TEAM_ID` and the upload scopes
-(`ds:create`, `assets:write`) are needed only for upload; do not block the build on them, ask when
-you reach step 5.
+`ds:read`) are needed as soon as a reference is wanted. The upload scopes (`ds:create`,
+`assets:write`) are needed only for upload; do not block the build on them, ask when you reach
+step 5.
 
 Read Figma through the REST API with the token (`X-Figma-Token` header), following the two-pass
 reading in the workflow: list pages and sections first, fetch full trees only for chosen nodes.
@@ -106,15 +115,17 @@ Where the workflow says to mark files with an orange local-only label, add the p
 ## 5. Finish and upload
 
 1. Run `npm run check`. It must pass.
-2. Run `node scripts/atonce-upload.mjs --check`. It prints the file counts and the top-level
+2. Make sure `ATONCE_URL` and `ATONCE_API_TOKEN` are in `.env`; ask for any that are missing. Then
+   run `node scripts/atonce-upload.mjs --check`. It prints the file counts and the top-level
    entries that would be sent. Nothing local-only may be in that list; if something is, add it to
-   `.atonceignore` and rerun.
+   `.atonceignore` and rerun. `.atonceignore` itself is sent on purpose.
 3. Give the final report from workflow section 18, then ask exactly:
    **"Done. Upload to Atonce?"** (in the user's language), naming the target `ATONCE_URL`.
 4. Only after a yes, run `node scripts/atonce-upload.mjs`. It uploads sources to the builder and
    the asset namespace folder to the asset manager.
    - If it says the design system already exists, ask the user whether to replace it. Replacing
      deletes what is there. Only after a yes, rerun with `--replace`.
-   - If it fails with 401 or 403, the token is wrong or lacks `ds:create` / `assets:write`; with 400
-     the team id is not a team of the token's organization. Say so and ask for the right value.
-5. Report what was uploaded and where to open it.
+   - If it fails with 401 or 403, the token is wrong or lacks `ds:create` / `assets:write`. With
+     400 the organization has several teams and the key names none: the user needs a key created
+     with the team that will own the design system. Say so and ask for the right key.
+5. Report what was uploaded and the address to open it at, which the script prints.
