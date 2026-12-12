@@ -11,12 +11,12 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
-import { isMain, kebabCase, loadEnv, namespaceOf } from './project.mjs';
+import { atonceUrl, explain, isMain, kebabCase, loadEnv, namespaceOf } from './project.mjs';
 import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 
 const ASSET_BATCH_FILES = 32;
 const ASSET_BATCH_BYTES = 8 * 1024 * 1024;
-const REQUIRED_ENV = ['ATONCE_URL', 'ATONCE_API_TOKEN', 'ATONCE_TEAM_ID'];
+const REQUIRED_ENV = ['ATONCE_URL', 'ATONCE_API_TOKEN'];
 // Never sent, whatever .atonceignore says.
 const ALWAYS_IGNORED = ['.git/', 'node_modules/', '.env', '.env.*', '.DS_Store'];
 const MIME_TYPES = {
@@ -148,7 +148,7 @@ const post = async (url, body, headers = {}) => {
 };
 
 const postJson = (path, payload) =>
-  post(`${process.env.ATONCE_URL}${path}`, JSON.stringify(payload), { 'Content-Type': 'application/json' });
+  post(`${atonceUrl()}${path}`, JSON.stringify(payload), { 'Content-Type': 'application/json' });
 
 const blob = (root, rel) => new Blob([readFileSync(join(root, rel))]);
 
@@ -178,7 +178,6 @@ const uploadSources = async (root, dsName, files, replace) => {
     size_bytes: zip.length,
     ds_name: dsName,
     force_override: replace,
-    team_id: process.env.ATONCE_TEAM_ID,
   });
   if (result.success) return result.name;
   throw new Error(
@@ -204,7 +203,7 @@ const uploadAssets = async (root, dsName, files) => {
     form.append('manifest', JSON.stringify({ entries }));
     for (const file of batch) form.append('files', blob(root, file.rel), basename(file.rel));
     const params = new URLSearchParams({ design_system_name: dsName });
-    const { results } = await post(`${process.env.ATONCE_URL}/api/v1/assets/uploads/batch?${params}`, form);
+    const { results } = await post(`${atonceUrl()}/api/v1/assets/uploads/batch?${params}`, form);
     for (const result of results) {
       if (result.outcome === 'failed') failures.push(`${batch[result.index].rel}: ${result.error}`);
     }
@@ -230,7 +229,7 @@ const main = async () => {
   const sources = files.filter((file) => !file.rel.startsWith(`${dsName}/`));
   const megabytes = (list) => (list.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024).toFixed(1);
 
-  console.log(`design system: ${dsName} → ${process.env.ATONCE_URL}`);
+  console.log(`design system: ${dsName} → ${atonceUrl()}`);
   console.log(`sources: ${sources.length} files, ${megabytes(sources)} MB`);
   console.log(`assets:  ${assets.length} files, ${megabytes(assets)} MB (from ${dsName}/)`);
   if (flags.has('--check')) {
@@ -241,12 +240,12 @@ const main = async () => {
 
   const storedName = await uploadSources(root, dsName, sources, flags.has('--replace'));
   if (assets.length) await uploadAssets(root, storedName, assets);
-  console.log(`done: ${dsName} uploaded to ${process.env.ATONCE_URL}`);
+  console.log(`done: ${dsName} uploaded. Open it at ${atonceUrl()}/builder/${encodeURIComponent(storedName)}`);
 };
 
 if (isMain(import.meta.url)) {
   main().catch((error) => {
-    console.error(error.message);
+    console.error(explain(error));
     process.exit(1);
   });
 }

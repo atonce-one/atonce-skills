@@ -1,14 +1,14 @@
 # Paths that stay local: never uploaded to Atonce.
 # Gitignore-style: "name/" is a folder anywhere, "*.ext" a glob, "/name" only at the root.
 
-_reference/
-dev/
-dist/
-docs/
-memos/
-scripts/
+/_reference/
+/dev/
+/dist/
+/docs/
+/memos/
+/scripts/
 node_modules/
-.agents/
+/.agents/
 .git/
 .env
 .env.*
