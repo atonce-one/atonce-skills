@@ -4,13 +4,14 @@
 
 This document defines the autonomous process an agent follows to create a new design system for the
 Atonce platform. The input is design system materials and examples of product screens. The result is
-a finished local project, a platform package, a showcase for review, a set of components and the
+a finished local project, a platform package, a storybook for review, a set of components and the
 ported screens.
 
-The scaffold sets a proven platform contract: React, TypeScript, Tailwind, tokens, theme/appearance,
-inspector types, Variants, labels, component structure, relative asset paths, a local showcase and
-checks. The new system uses the same mechanisms but gets its own visual language, tokens, components
-and product sections from the provided materials.
+The starter project, downloaded from Atonce, sets the platform contract: React, TypeScript, Tailwind,
+tokens, theme/appearance, inspector types, Variants, labels, component structure and a local
+storybook. Its `AGENTS.md` and `rules/` describe that contract and take precedence over this document
+wherever the two differ on how a component file looks. The new system uses the same mechanisms but
+gets its own visual language, tokens, components and product sections from the provided materials.
 
 The process is optimized for these goals:
 
@@ -76,7 +77,7 @@ Order of sources when making a decision:
 1. The current design system materials.
 2. A repeated pattern in component sets and usage examples.
 3. The example product screens.
-4. The platform and engineering rules of the scaffold.
+4. The platform and engineering rules of the starter project.
 5. The smallest public API, without extra variants and exceptions.
 
 When sources disagree:
@@ -96,14 +97,15 @@ Every project has one asset namespace.
 
 1. Take the name of the project's root folder.
 2. Convert it to lower-case `kebab-case`.
-3. Create an asset folder with that name inside the project.
-4. Use its name in all relative runtime paths.
+3. Create an asset folder with that name inside the project's `asset-manager/` folder.
+4. Use its name in all runtime paths.
 
 Example:
 
 ```text
 Acme-mobile/              project root
-└── acme-mobile/         asset namespace
+└── asset-manager/        the local copy of the Asset Manager
+    └── acme-mobile/      asset namespace
 ```
 
 The canonical path in components:
@@ -116,13 +118,12 @@ The canonical path in components:
 For the project `Acme Design System/` the asset namespace is `acme-design-system/`, and links start
 with `./acme-design-system/`.
 
-This contract gives the same links locally and on the platform. The local dev server must resolve at
-least:
+A stylesheet cannot use a relative path, so in CSS the same file is
+`/asset-manager/acme-mobile/fonts/...`.
 
-```text
-/<asset-namespace>/...
-/asset-manager/<asset-namespace>/...
-```
+This contract gives the same links locally and on the platform: both resolve `./<path>` and
+`/asset-manager/<path>` against the Asset Manager, and the local storybook serves the
+`asset-manager/` folder in its place.
 
 Inside the asset namespace, files can be organized by type, family, domain or source. Folders help
 people and the asset picker, but they do not define the public API or how a file is rendered.
@@ -170,7 +171,7 @@ During research keep a local registry:
 | `CMP-01` | Figma library B | Buttons | action component set | tokens, icons | `Button.tsx` |
 
 The registry does not have to become permanent documentation of the system. If it is stored in the
-project, mark it as local-only with the orange label.
+project, keep it in a local-only folder (`memos/` or `docs/`).
 
 ## 6. Full migration plan
 
@@ -181,7 +182,7 @@ ownership and completion criteria.
 ### 6.1. Required sequence
 
 ```text
-0. project bootstrap and local showcase
+0. project bootstrap and local storybook
         ↓
 1. variables → tokens → typography → themes/appearance
         ↓
@@ -219,7 +220,7 @@ in bulk on temporary raw values, approximate colors or local SVG copies.
 - the order in which screens are ported;
 - the check commands and the Definition of Done of each wave.
 
-Save the plan locally in `memos/` or `docs/` and give it the orange local-only label. A finished
+Save the plan locally in `memos/` or `docs/`, which are local-only. A finished
 plan needs no separate approval before the start: say that the plan is written and begin the
 implementation.
 
@@ -266,16 +267,15 @@ Parallel work does not replace sequential integration.
 
 ### 8.1. Bootstrap
 
-Before porting the catalogue, create in the given folder:
+Before porting the catalogue, the given folder holds:
 
-- the platform structure of a design system;
-- `ds.json` with the mode `tailwind-named`;
-- `styles/theme.css`, `styles/source.css`, `styles/build.css` and the root `styles.css`;
-- `themes.json` and `resolutions.json`;
-- the vocabulary of inspector types from the scaffold (`components/types.ts`);
-- `AGENTS.md` and `rules/`;
+- the starter project from Atonce: `ds.json` with the mode `tailwind-named`, `styles/theme.css`,
+  `styles/source.css`, `tailwind.css`, the root `styles.css`, the vocabulary of inspector types
+  (`components/types.ts`) and the local storybook;
+- `AGENTS.md` and `rules/`, rewritten for the new system: keep what they say about the platform
+  contract, replace what describes the starter's own tokens, fonts and components;
+- `themes.json` and `resolutions.json`, when the system has several themes or fixed viewports;
 - the asset namespace;
-- the local showcase infrastructure;
 - one set of build, typecheck and check commands.
 
 The bootstrap must build before components are imported in bulk.
@@ -299,7 +299,7 @@ change only how the scrollbar is shown: page scrolling, wheel, touch and program
 keep working. Do not replace them with `overflow: hidden` and do not disable the page-level scroll
 owner.
 
-The rules must apply both in the local showcase and on the platform, through the one root
+The rules must apply both in the local storybook and on the platform, through the one root
 `styles.css`.
 
 ### 8.3. Foundations, tokens and typography
@@ -324,7 +324,7 @@ path is the identity of an asset; no TypeScript registry of names is created.
 Any organization works, for example:
 
 ```text
-<asset-namespace>/
+asset-manager/<asset-namespace>/
   fonts/
   icons/
     outline/
@@ -408,24 +408,24 @@ The slice must include:
 When the slice is ready, send the user an interim message:
 
 - where the project is;
-- which command starts the local showcase;
+- which command starts the local storybook;
 - which local URL to open;
 - which themes, appearance, components, assets and screen are already available;
 - which checks passed;
 - what the next wave will implement.
 
 This message is a notice, not a request for approval. Do not wait for an answer; continue with the
-migration plan, so the user can open the showcase and look at the result in the meantime.
+migration plan, so the user can open the storybook and look at the result in the meantime.
 
-## 11. Local showcase
+## 11. Local storybook
 
-The local showcase from the scaffold (`dev/`, `npm run dev`) must work in the project root. Minimum
-capabilities:
+The local storybook that Atonce adds to the starter project (`dev/`, `npm run dev`) works in the
+project root. Do not edit it. What it gives you:
 
 ### Components
 
 - find the public files in `components/` automatically;
-- render `<Name>Preview`;
+- render the `Preview` export;
 - show the path, the description and `@labels`;
 - show props, TypeScript types and `PropMeta` (`label`, `hidden`, `hideable`);
 - show the component source code;
@@ -445,37 +445,35 @@ capabilities:
 - copy the canonical path `./<asset-namespace>/...`;
 - render icons, images and illustrations in the supported formats.
 
-In the showcase Tailwind is built from `styles/source.css` and `styles/theme.css`, not only read
-from the prebuilt `styles/build.css`. The showcase chrome uses separate dev classes and does not mix
-with the utilities and tokens of the design system.
+The storybook loads the root `styles.css` and compiles `tailwind.css` with Tailwind, as Atonce's
+preview does. Its chrome uses separate dev classes and does not mix with the utilities and tokens
+of the design system.
 
-## 12. Platform package and the orange local-only label
+## 12. Platform package and local-only files
 
 The project tree must clearly separate design system files from local infrastructure.
 
 The platform package includes:
 
 - `components/`;
-- `styles/` and the root `styles.css`;
-- the asset namespace;
+- `styles/`, `tailwind.css` and the root `styles.css`;
+- the asset namespace, which goes to the Asset Manager;
 - `rules/` and `AGENTS.md`;
 - the root screen files;
 - `themes.json`, `resolutions.json` and `ds.json`;
 - other files that the platform imports or reads directly.
 
-Files and folders that must not be uploaded to the platform get the standard orange/excluded label
-in the upload interface, as in the scaffold. These are:
+Files and folders that must not be uploaded to the platform are listed in `.atonceignore` at the
+project root, in gitignore style. The starter project already lists:
 
-- `dev/` and other files of the local showcase;
-- `dist/`;
+- `dev/` and the other files of the local storybook;
+- `dist/` and `node_modules/`;
 - `docs/` and `memos/`;
-- `node_modules/`;
-- temporary scripts, snapshots, exports, reports and migration logs;
-- package-manager and build configuration, when only the local showcase needs it.
+- `_reference/` and `asset-manager/`;
+- the package-manager and build configuration.
 
-Permanent scripts that are part of the maintained build/check workflow are classified by the real
-contract of the platform package; one-off helpers are always local-only. The orange label means
-excluded from upload, not low quality or work in progress.
+Add temporary scripts, snapshots, exports, reports and migration logs to it, or keep them in
+`memos/`. Local-only means excluded from upload, not low quality or work in progress.
 
 Before the final handover, check that no imported platform file is marked local-only by mistake and
 that no local dependency gets into the platform package.
@@ -484,7 +482,7 @@ that no local dependency gets into the platform package.
 
 ### Inspector vocabulary
 
-Use the vocabulary from the scaffold (`components/types.ts`):
+Use the vocabulary from the starter project (`components/types.ts`):
 
 | Type | Control |
 |---|---|
@@ -583,20 +581,20 @@ copied between screens.
 
 ## 16. Checks and gates
 
-The local `check` must verify, in order:
+The local check verifies, in order:
 
-- asset paths and that the files exist;
-- icon validity and safety;
-- the Tailwind/CSS build;
-- TypeScript;
+- that every asset a source refers to exists;
+- that asset files are valid and safe: SVG documents, and paths that do not collide when letter
+  case is ignored;
 - component doc comments and labels;
-- the shape of component files and exports;
-- Section contracts;
 - literal Variants;
-- inspector vocabulary and metadata;
-- the build of the local showcase.
+- TypeScript;
+- the build of the local storybook.
 
-Also check:
+The check does not cover the rest of the contract. Also check, yourself:
+
+- the shape of component files and exports, the `Section` contracts, and the inspector vocabulary
+  and metadata, against the starter's `AGENTS.md`;
 
 - themes × appearance;
 - the supported viewport sizes;
@@ -614,7 +612,7 @@ Main gates:
 | Gate | Ready when |
 |---|---|
 | Foundation | tokens, typography, themes, appearance, Text and Icon are stable |
-| Slice | the vertical slice works in the local showcase, the check passes |
+| Slice | the vertical slice works in the local storybook, the check passes |
 | Core | all planned core components and previews are ready |
 | Sections | the Section contract and the reusable product sections are ready |
 | Screens | all screens are planned, implemented and checked |
@@ -649,9 +647,9 @@ The work is done when:
 - pages consist of reusable sections and use the shared Sticky;
 - the root `styles.css` hides the scrollbar without disabling scrolling;
 - all planned screens are implemented;
-- the local showcase shows components, screens and assets;
-- local-only files carry the orange/excluded label;
+- the local storybook shows components, screens and assets;
+- local-only files are listed in `.atonceignore`;
 - the full check and the visual matrix pass;
-- the platform package holds no local showcase, temporary materials or extra dependencies;
-- the final report contains the project path, the start commands, the showcase URL, the checks that
+- the platform package holds no local storybook, temporary materials or extra dependencies;
+- the final report contains the project path, the start commands, the storybook URL, the checks that
   were run and the autonomous decisions that were made.

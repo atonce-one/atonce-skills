@@ -1,7 +1,8 @@
 # design-system-from-materials
 
 Builds a design system from Figma libraries and example screens in a folder on your computer, checks
-it, and uploads it to Atonce when you agree.
+it, and uploads it to Atonce when you agree. The starting project comes from Atonce: the agent
+downloads the template every Atonce design system is created from, together with a local storybook.
 
 ## What to give the agent
 
@@ -19,13 +20,16 @@ becomes `acme-mobile`. The folder name needs Latin letters or digits.
 Your computer needs [Node.js](https://nodejs.org) 20.19 or newer. The agent checks this and tells
 you if it is missing.
 
-To give the agent a finished Atonce design system as a worked example, add a line such as
-`Reference: <design system name or link>`. It has to be a design system that your organization
+To give the agent one of your finished Atonce design systems as a worked example, add a line such
+as `Reference: <design system name or link>`. It has to be a design system that your organization
 owns. The agent downloads the latest version of it. If you name none, the agent asks which design
-system to use; answer `none` to work from the skill's own instructions alone.
+system to use; answer `none` to work from the Atonce template alone.
 
 A new project runs locally from the first minute: the agent starts `npm run dev` and gives you an
 address where you can look at components, screens, assets and tokens as they appear.
+
+Your Atonce has to be recent enough to hand its template to an API key. If it is not, the agent
+says so at the first step; ask your Atonce contact.
 
 ## Access
 
@@ -40,8 +44,8 @@ file stays on your computer: it is never committed and never uploaded. How to fi
 | `ATONCE_API_TOKEN` | An Atonce organization API key. See below. |
 | `ATONCE_REFERENCE_DS` | Optional. The name of, or a link to, an Atonce design system to download as a reference. Only needed if you use one. |
 
-The Figma token is needed from the start. `ATONCE_URL` and `ATONCE_API_TOKEN` are needed as soon as
-you use a reference, and for the upload at the end.
+All three are needed from the start: the Atonce values to download the starting project, the Figma
+token to read your materials. The upload at the end uses the same Atonce key.
 
 ### Fill in the `.env` file
 
@@ -59,7 +63,7 @@ Paste each value right after its `=`. No spaces, no quotes, one value on a line.
 **The easy way: let the agent open the file.**
 
 1. Tell the agent: `Create the .env file and open it for me`. It creates the file with the names
-   already in it and opens it in a text editor.
+   already in it, each with a note on where to get the value, and opens it in a text editor.
 2. Paste each value after its `=`.
 3. Save (Cmd+S on a Mac, Ctrl+S on Windows) and close the window.
 4. Tell the agent that the file is ready.
@@ -89,27 +93,27 @@ Tokens are passwords. Do not send the file to anyone, and revoke a token that go
 
 ### The Atonce API token
 
-The upload uses an organization API key. A key belongs to the organization it was created in, and
-the design system is uploaded into that organization. Inside the organization it goes to the team
+The agent uses one organization API key, to download the starting project and to upload the
+result. A key belongs to the organization it was created in, and the design system is uploaded into
+that organization. Inside the organization it goes to the team
 the key was created with, or to the organization's only team.
 
 The key needs these scopes:
 
 | Scope | What it is used for | Who can grant it |
 |---|---|---|
+| `ds:read` | Downloads the starting project, and a reference design system if you use one. | Any organization admin |
 | `ds:create` | Creates the design system from the project files, or replaces one the organization already owns. | The Atonce team |
 | `assets:write` | Uploads the icons, images and fonts to the Asset Manager. | Any organization admin |
-| `ds:read` | Downloads a reference design system. Needed only if you use one. | Any organization admin |
 
 `ds:create` is granted only by the Atonce team, so ask your Atonce contact to create the key for
-your organization. For a reference alone, `ds:read` is enough and any admin of your organization can
-create the key. Whoever creates the key does this:
+your organization. Whoever creates the key does this:
 
 1. Switch to the organization that will own the design system and open
    `<ATONCE_URL>/profile/organization`.
-2. In **API keys** press **Create key**, give it a name, and tick `ds:create`, `assets:write` and,
-   if you use a reference, `ds:read`. If the organization has several teams, choose the team that
-   will own the design system.
+2. In **API keys** press **Create key**, give it a name, and tick `ds:read`, `ds:create` and
+   `assets:write`. If the organization has several teams, choose the team that will own the design
+   system.
 3. Copy the key at once and pass it on. It starts with `atn_` and is shown only one time.
 
 A key can be revoked on the same page when the work is done.
@@ -123,21 +127,31 @@ A key can be revoked on the same page when the work is done.
 | 400 | The organization has several teams and the key names none. Ask for a key created with the team that will own the design system. |
 | 413 | The sources are over the size limit. Add what should stay local to `.atonceignore`. |
 
-If the reference download is refused: 401 means the key is wrong, 403 means it lacks `ds:read`, and 404
-means there is no design system with that name on `ATONCE_URL` or the key's organization does not
-own it.
+If a download is refused: 401 means the key is wrong and 403 means it lacks `ds:read`. For a
+reference, 404 means there is no design system with that name on `ATONCE_URL` or the key's
+organization does not own it. For the starting project, 404 means this Atonce does not hand its
+template to API keys yet.
 
 ## What is in this folder
 
 - `SKILL.md` and `references/workflow.md` — the instructions for the agent.
-- `scaffold/` — the starting point of every design system project. Copied into the project folder,
-  it installs, passes its checks and runs with `npm run dev` without any edits.
-  - `components/`, `styles/`, `styles.css`, `themes.json`, `resolutions.json`, `ds.json` — a neutral
-    starter design system: a plain theme, the `Icon` component and the `Showcase` tooling component.
-  - `dev/` — the local showcase.
-  - `scripts/` — the checks, `atonce-upload.mjs` (uploads the project) and `atonce-download.mjs`
-    (downloads a reference design system into `_reference/`).
-  - `package.json`, `tsconfig.json`, `vite.config.ts` — the local tooling.
-  - `.atonceignore` — the list of paths that stay local and are never uploaded: the tooling and
-    `_reference/`.
-  - `.env.example` — the values the agent asks you for.
+- `scripts/` — the tools the agent runs from the project folder. They need only Node.js.
+  - `atonce-download.mjs` — starts the project from the Atonce template and its storybook, and
+    downloads a reference design system into `_reference/`.
+  - `check.mjs` — checks the project before upload: every asset a source refers to exists, asset
+    files are safe, every component has a description and labels, variants are literal, and the
+    project type-checks and builds.
+  - `atonce-upload.mjs` — uploads the sources and the assets.
+
+There is no project template in this skill. What a new project starts with is decided by Atonce.
+
+## What is in the project folder
+
+| Path | What it is | Uploaded |
+|---|---|---|
+| `components/`, root `.tsx` screens, `styles/`, `styles.css`, `tailwind.css`, `ds.json`, `AGENTS.md`, `rules/` | The design system. | Yes, to the builder |
+| `asset-manager/<name>/` | Its icons, images and fonts. | Yes, to the Asset Manager |
+| `dev/`, `package.json`, `tsconfig.json`, `vite.config.ts` | The local storybook from Atonce. | No |
+| `_reference/` | The Atonce template and any reference design system, to read. | No |
+| `.env` | Your tokens. | No |
+| `.atonceignore` | The list of paths that are never uploaded. | Yes |

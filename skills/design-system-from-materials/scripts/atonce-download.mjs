@@ -1,19 +1,32 @@
 #!/usr/bin/env node
-// Downloads a design system from Atonce into _reference/<name>/, to read as a worked example.
-// Sources only: assets (icons, images) live in the Asset Manager and are not in the archive.
+// Gets design system files from Atonce into the current folder, the project folder.
 //
-//   node scripts/atonce-download.mjs <name or link>   download it (replaces an earlier copy)
-//   node scripts/atonce-download.mjs                  download ATONCE_REFERENCE_DS from .env
-//   node scripts/atonce-download.mjs --self-test      run the zip reader assertions
+//   node atonce-download.mjs --start          start the project: Atonce's template with its local
+//                                             storybook, and the whole template in _reference/base/
+//   node atonce-download.mjs <name or link>   download a design system into _reference/<name>/ as a
+//                                             worked example (replaces an earlier copy)
+//   node atonce-download.mjs                  the same for ATONCE_REFERENCE_DS from .env
+//   node atonce-download.mjs --self-test      run the assertions
+//
+// Sources only: assets (icons, images) live in the Asset Manager and are not in the archive.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
-import { zipOf } from './atonce-upload.mjs';
-import { atonceUrl, explain, isMain, loadEnv } from './project.mjs';
+import { ignoreMatcher, zipOf } from './atonce-upload.mjs';
+import { ASSET_MANAGER_DIR, atonceUrl, explain, isMain, loadEnv } from './project.mjs';
 
 const REFERENCE_DIR = '_reference';
+// The template every Atonce design system is created from. Its template.json lists, per preset,
+// the files a new design system starts with.
+const TEMPLATE = 'base';
+const TEMPLATE_MANIFEST = 'template.json';
+const STARTER_PRESET = 'minimal';
+const IGNORE_FILE = '.atonceignore';
+// What this skill keeps in the project folder and Atonce must never store.
+const LOCAL_ONLY = ['/_reference/', `/${ASSET_MANAGER_DIR}/`, '/docs/', '/memos/', '.env', '.env.*', '.git/', '.gitignore', '.DS_Store'];
+const GITIGNORE = ['node_modules/', 'dist/', '.env', '.env.*', '_reference/', '.DS_Store'];
 const HINTS = {
   401: 'The key in ATONCE_API_TOKEN is wrong, revoked or expired.',
   403: 'The key lacks the ds:read scope. An organization admin can create a key with ds:read at <ATONCE_URL>/profile/organization.',
@@ -85,8 +98,28 @@ export const safeEntries = (entries, target) => {
     }
     const path = resolve(target, rel);
     if (!path.startsWith(target + sep)) throw new Error(`Refusing unsafe path in the archive: ${name}`);
-    return { path, data };
+    return { rel, path, data };
   });
+};
+
+// Splits the template downloaded with its storybook into the files a new project starts with (the
+// storybook and the template's starter preset) and the template itself, kept as a worked example.
+export const starterOf = (files) => {
+  const text = (rel) => files.find((file) => file.rel === rel)?.data.toString('utf8');
+  const preset = JSON.parse(text(TEMPLATE_MANIFEST) ?? '{}').presets?.[STARTER_PRESET];
+  if (!Array.isArray(preset)) throw new Error(`The Atonce template has no "${STARTER_PRESET}" preset in ${TEMPLATE_MANIFEST}.`);
+  const ignoreText = text(IGNORE_FILE) ?? '';
+  const storybook = ignoreMatcher(ignoreText);
+  const inPreset = (rel) => preset.some((entry) => rel === entry || rel.startsWith(entry));
+  const present = new Set(ignoreText.split('\n').map((line) => line.trim()));
+  const ignore = [ignoreText.trimEnd(), ...LOCAL_ONLY.filter((rule) => !present.has(rule))].join('\n');
+  return {
+    project: [
+      ...files.filter((file) => file.rel !== IGNORE_FILE && (storybook(file.rel) || inPreset(file.rel))),
+      { rel: IGNORE_FILE, data: Buffer.from(`${ignore}\n`) },
+    ],
+    reference: files.filter((file) => file.rel !== IGNORE_FILE && !storybook(file.rel)),
+  };
 };
 
 const fail = async (response, name) => {
@@ -99,20 +132,49 @@ const fail = async (response, name) => {
   throw new Error(`Could not download "${name}": ${response.status}. ${hint}${message}`.trim());
 };
 
-const download = async (root, input) => {
-  const name = nameFrom(input);
-  const response = await fetch(`${atonceUrl()}/api/v1/design-systems/${encodeURIComponent(name)}/download`, {
+const archive = async (name, query = '') => {
+  const response = await fetch(`${atonceUrl()}/api/v1/design-systems/${encodeURIComponent(name)}/download${query}`, {
     headers: { Authorization: `Bearer ${process.env.ATONCE_API_TOKEN}` },
   });
   if (!response.ok) await fail(response, name);
-  const target = resolve(root, REFERENCE_DIR, name);
-  const files = safeEntries(unzip(Buffer.from(await response.arrayBuffer())), target);
-  rmSync(target, { recursive: true, force: true });
-  for (const { path, data } of files) {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, data);
+  return unzip(Buffer.from(await response.arrayBuffer()));
+};
+
+const write = (root, files) => {
+  for (const { rel, data } of files) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), data);
   }
+};
+
+const replaceReference = (root, name, files) => {
+  const target = join(root, REFERENCE_DIR, name);
+  rmSync(target, { recursive: true, force: true });
+  write(target, files);
+};
+
+const download = async (root, input) => {
+  const name = nameFrom(input);
+  const files = safeEntries(await archive(name), resolve(root, REFERENCE_DIR, name));
+  replaceReference(root, name, files);
   console.log(`downloaded ${name}: ${files.length} files in ${join(REFERENCE_DIR, name)}/ (assets are not included)`);
+};
+
+const start = async (root) => {
+  const entries = await archive(TEMPLATE, '?storybook=true').catch((error) => {
+    if (!error.message.includes(': 404.')) throw error;
+    throw new Error(`${atonceUrl()} does not give its template to API keys yet. It needs a newer Atonce version: tell your Atonce contact.`);
+  });
+  const { project, reference } = starterOf(safeEntries(entries, root));
+  const taken = project.filter((file) => existsSync(join(root, file.rel))).map((file) => file.rel);
+  if (taken.length) {
+    throw new Error(`This folder already holds a project (${taken.slice(0, 5).join(', ')}${taken.length > 5 ? ', …' : ''}). Start in a folder without these files.`);
+  }
+  write(root, project);
+  replaceReference(root, TEMPLATE, reference);
+  if (!existsSync(join(root, '.gitignore'))) writeFileSync(join(root, '.gitignore'), `${GITIGNORE.join('\n')}\n`);
+  console.log(`started: ${project.length} files from the Atonce template and its storybook. The whole template is in ${join(REFERENCE_DIR, TEMPLATE)}/ to read as a worked example.`);
+  console.log('next: npm install, then npm run dev');
 };
 
 const selfTest = () => {
@@ -137,6 +199,18 @@ const selfTest = () => {
   assert.equal(nameFrom(' acme-mobile '), 'acme-mobile');
   assert.equal(nameFrom('https://atonce.example.com/builder/team-1a2b-acme/components/Card?x=1'), 'team-1a2b-acme');
   assert.throws(() => nameFrom('https://x.test/..'), /Not a design system/);
+
+  const file = (rel, body = rel) => ({ rel, data: Buffer.from(body) });
+  const template = [
+    file('template.json', JSON.stringify({ presets: { minimal: ['AGENTS.md', 'rules/', 'components/types.ts'] } })),
+    file('.atonceignore', '/dev/\n/package.json\n'),
+    ...['AGENTS.md', 'rules/palette.md', 'components/types.ts', 'components/Button.tsx', 'Login.tsx', 'dev/app.tsx', 'package.json'].map((rel) => file(rel)),
+  ];
+  const { project, reference } = starterOf(template);
+  assert.deepEqual(project.map((entry) => entry.rel), ['AGENTS.md', 'rules/palette.md', 'components/types.ts', 'dev/app.tsx', 'package.json', '.atonceignore']);
+  assert.equal(project.at(-1).data.toString(), `/dev/\n/package.json\n${LOCAL_ONLY.join('\n')}\n`);
+  assert.deepEqual(reference.map((entry) => entry.rel), ['template.json', 'AGENTS.md', 'rules/palette.md', 'components/types.ts', 'components/Button.tsx', 'Login.tsx']);
+  assert.throws(() => starterOf([file('.atonceignore', '')]), /no "minimal" preset/);
   console.log('self-test passed');
 };
 
@@ -145,6 +219,7 @@ const main = async () => {
   if (args.includes('--self-test')) return selfTest();
   const root = process.cwd();
   loadEnv(root, ['ATONCE_URL', 'ATONCE_API_TOKEN']);
+  if (args.includes('--start')) return start(root);
   const input = args.find((arg) => !arg.startsWith('--')) || process.env.ATONCE_REFERENCE_DS;
   if (!input) throw new Error('Give a design system name or link, or set ATONCE_REFERENCE_DS in .env.');
   await download(root, input);

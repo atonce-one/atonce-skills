@@ -1,6 +1,6 @@
 ---
 name: design-system-from-materials
-description: "Build a new Atonce design system from Figma libraries and screens in a project folder, then upload it. Use when given a project folder and Figma links and asked to create or port a design system."
+description: "Build a new Atonce design system from Figma libraries and screens in a project folder, starting from the project Atonce hands out, then upload it. Use when given a project folder and Figma links and asked to create or port a design system."
 ---
 
 # Design system from materials
@@ -11,89 +11,48 @@ import, check it, and upload it when the user agrees.
 The user is usually not an engineer. Talk to them in the language they write in, in plain words.
 Never ask them to run commands you can run yourself.
 
-`references/workflow.md` is the full process and the contract. Read it once, in full, before you
-start. This file only adds what the workflow leaves open: the starting project, the reference,
-tokens, and upload. Where the workflow says not to stop for questions, the two questions this file
-asks (which reference, whether to upload) are the exceptions.
+Two documents govern the work:
+
+- `references/workflow.md` is the process: how to read the sources, plan, build in waves and
+  finish. Read it once, in full, before you start.
+- The project's `AGENTS.md` and `rules/`, which arrive with the starting project from Atonce, are
+  the platform contract: how a component file, its props, `meta`, `variants` and `Preview` look.
+  Where the two differ on that, the project's `AGENTS.md` wins.
+
+This file adds what both leave open: the tokens, the starting project, assets, the reference and
+the upload. Where the workflow says not to stop for questions, the two questions this file asks
+(which reference, whether to upload) are the exceptions.
+
+`<skill>` below is the folder this file is in. Run every command from the project folder.
 
 ## Inputs
 
 - **Project folder.** The kebab-case of its name (`Acme Mobile` → `acme-mobile`) is the design
   system name on Atonce and the asset namespace. The name needs Latin letters or digits.
 - **Figma links.** One or more design system libraries, and the screens to implement.
-- **Tokens**, in `<project>/.env` (see below).
-- **Reference** (optional). The name of an Atonce design system, or a link to it, to use as a worked
-  example. If the user names none, ask which one to use (section 2).
+- **Tokens**, in `<project>/.env` (section 1).
+- **Reference** (optional). The name of one of the user's own Atonce design systems, or a link to
+  it, to use as a worked example. If the user names none, ask which one to use (section 4).
 
-## 1. Create the project from the scaffold
+## 1. Tokens
 
-The scaffold is the `scaffold/` folder next to this file. It is a small design system that already
-runs: the local tooling (`dev/`, `scripts/`, `vite.config.ts`, `package.json`, `tsconfig.json`), the
-checks, a neutral starter theme, one starter icon, the `Icon` component and the `Showcase` tooling
-component. It needs Node.js 20.19 or newer (22.12 or newer on the 22 line); check `node --version`
-first and tell the user to install Node.js if it is missing or older.
+All secrets live in `<project>/.env`, which stays on the user's computer: it is never uploaded.
 
-1. Copy everything in `scaffold/`, dotfiles included, into the project folder.
-2. In the project folder run `npm install`, then `npm run check`. It must pass with no edits. The
-   asset namespace folder is created by the tooling, named after the project folder.
-3. Run `npm run dev` in the background and tell the user the address it prints. The showcase shows
-   components, screens, assets and tokens, so you and the user can look at every step locally.
-   Stop it when you finish.
-4. Build from the user's materials (sections 3 and 4 below). Replace the starter theme in
-   `styles/theme.css`, keep `Icon` and `Showcase` (`Showcase` must stay labelled `tooling`), and
-   write `AGENTS.md`, `rules/`, components, screens and assets fresh.
-5. Icons live in family folders, `<namespace>/icons/<family>/`, named in lower-case letters. For
-   each family folder `Showcase` needs one prop `<family>Icon?: IconAssetPath`; the check names a
-   missing one. Once real icons exist, delete the whole `<namespace>/icons/base/` folder and the
-   `baseIcon` prop.
-
-Do not edit the checks to make them pass. A failing check names what to fix.
-
-## 2. Reference design system (optional)
-
-A reference is a finished design system downloaded from Atonce, to read as a worked example. Which
-one, first match wins:
-
-1. the one the user names, by name or by a link to it in the product;
-2. `ATONCE_REFERENCE_DS` in `.env`;
-3. otherwise ask the user once, at the start, in their language: **"Which Atonce design system
-   should I use as a reference? Give its name or a link to it, or say none."** It has to be a design
-   system their organization owns.
-
-If the answer is none, or the user does not know one, work from `references/workflow.md` and the
-scaffold alone. Do not ask again.
-
-1. `ATONCE_URL` and `ATONCE_API_TOKEN` must be set (see Tokens). The key needs the scope `ds:read`.
-2. Run `node scripts/atonce-download.mjs <name or link>`, or with no argument for
-   `ATONCE_REFERENCE_DS`. It writes the sources to `_reference/<name>/`, which is git-ignored and
-   never uploaded. Rerun it to get the latest version.
-3. If the download is refused, the message says why (403: the key lacks `ds:read`; 404: there is no
-   such design system on `ATONCE_URL`, or the key's organization does not own it). Tell the user
-   and ask which design system they mean.
-4. Icons and images are not in the download; they live in the Asset Manager.
-
-Copy mechanisms from the reference: how a component, Variants, a Section, `AGENTS.md`, `rules/` or a
-check look in practice. Never copy its visual language, tokens, components or assets. Never import
-from it and never edit it.
-
-## 3. Tokens
-
-All secrets live in `<project>/.env`, which is git-ignored and never uploaded.
-
-1. If `.env` is missing, copy `.env.example` to `.env`.
-2. Check which values are empty. For each one, tell the user in one or two sentences where to get it
-   (the comments in `.env.example` say where) and ask them to paste it into the chat or into `.env`.
-   If they paste it into the chat, write it into `.env` yourself. If they would rather fill in the
-   file, open it for them (`open -e .env` on macOS, `notepad .env` on Windows) and say: paste each
-   value right after its `=`, with no spaces and no quotes, save, and tell me when it is done.
+1. Create the project folder if it is missing. Run `node <skill>/scripts/atonce-download.mjs --start`.
+   The first run creates `.env` with the names and says which values are empty.
+2. For each empty value, tell the user in one or two sentences where to get it (the comments in
+   `.env` say where) and ask them to paste it into the chat or into `.env`. If they paste it into
+   the chat, write it into `.env` yourself. If they would rather fill in the file, open it for them
+   (`open -e .env` on macOS, `notepad .env` on Windows) and say: paste each value right after its
+   `=`, with no spaces and no quotes, save, and tell me when it is done.
 3. Never print a token back, never put one in any other file, a commit, or a command line. To use
    one in a command, load `.env` into the shell (`set -a; . ./.env; set +a`) and pass the variable,
    for example `-H "X-Figma-Token: $FIGMA_ACCESS_TOKEN"`.
 
-`FIGMA_ACCESS_TOKEN` is needed before the first Figma read. `ATONCE_URL` and `ATONCE_API_TOKEN` (with
-`ds:read`) are needed as soon as a reference is wanted. The upload scopes (`ds:create`,
+`ATONCE_URL` and `ATONCE_API_TOKEN` (with the scope `ds:read`) are needed to start the project.
+`FIGMA_ACCESS_TOKEN` is needed before the first Figma read. The upload scopes (`ds:create`,
 `assets:write`) are needed only for upload; do not block the build on them, ask when you reach
-step 5.
+section 6.
 
 Read Figma through the REST API with the token (`X-Figma-Token` header), following the two-pass
 reading in the workflow: list pages and sections first, fetch full trees only for chosen nodes.
@@ -101,7 +60,81 @@ reading in the workflow: list pages and sections first, fetch full trees only fo
 `GET /v1/files/:key/variables/local` answers 403 outside a Figma Enterprise plan. Then take tokens
 from the published styles and from the values on the foundation pages' nodes. Do not stop for it.
 
-## 4. Build
+## 2. Start the project from Atonce
+
+The starting project comes from Atonce, not from this skill: the template every Atonce design
+system is created from, with a local storybook. It needs Node.js 20.19 or newer (22.12 or newer on
+the 22 line); check `node --version` first and tell the user to install Node.js if it is missing or
+older.
+
+1. Run `node <skill>/scripts/atonce-download.mjs --start`. It writes into the project folder:
+   - the contract files of the template: `AGENTS.md`, `rules/`, `components/types.ts`, `ds.json`,
+     `styles.css`, `tailwind.css`, `styles/`;
+   - the local storybook: `dev/`, `package.json`, `tsconfig.json`, `vite.config.ts`;
+   - `.atonceignore`, the list of paths that stay local and are never uploaded;
+   - `_reference/base/`, the whole template with its components and screens, to read as a worked
+     example of the contract.
+
+   If it is refused, the message says why. 403: the key lacks `ds:read`. "does not give its
+   template to API keys yet": this Atonce is too old for the skill; tell the user to ask their
+   Atonce contact. It refuses to write into a folder that already holds a project.
+2. Run `npm install`, then `node <skill>/scripts/check.mjs`. It must pass with no edits.
+3. Run `npm run dev` in the background and tell the user the address it prints. The storybook
+   shows components, screens, assets and tokens, so you and the user can look at every step
+   locally. Stop it when you finish.
+4. Read the project's `AGENTS.md` and the `rules/` files it lists. Then build from the user's
+   materials (section 5). Replace the template's tokens in `styles/theme.css` and its font faces
+   in `styles.css` with the new system's own. Rewrite `AGENTS.md` and `rules/` for the new system:
+   keep what they say about the platform contract, replace what describes the template's own
+   tokens, fonts and components. Write components, screens and assets fresh.
+
+Do not edit `dev/`, `package.json`, `tsconfig.json` or `vite.config.ts`: they belong to Atonce. Do
+not edit the check to make it pass. A failing check names what to fix.
+
+## 3. Assets
+
+Icons, images, fonts and other assets go to the Atonce Asset Manager, not into the design system's
+sources. Locally they live in `asset-manager/<name>/`, where `<name>` is the design system name,
+organised as workflow sections 4 and 8.4 describe.
+
+- In a component or a screen, refer to an asset as `./<name>/<path>`, for example
+  `./acme-mobile/icons/outline/file.svg`.
+- In a stylesheet, refer to it as `/asset-manager/<name>/<path>`.
+
+This is the one place where this skill departs from the template's `AGENTS.md`, which keeps assets
+under `files/`. Say so in the project's own `AGENTS.md` when you rewrite it.
+
+The template's `styles.css` loads fonts from `/asset-manager/fonts/`, a folder of the template.
+The check lists such paths as "not checked". Replace them with the new system's fonts under
+`asset-manager/<name>/`.
+
+## 4. Reference design system (optional)
+
+`_reference/base/` is always there. A reference is one more worked example: a finished design
+system of the user's own organization. Which one, first match wins:
+
+1. the one the user names, by name or by a link to it in the product;
+2. `ATONCE_REFERENCE_DS` in `.env`;
+3. otherwise ask the user once, at the start, in their language: **"Which Atonce design system
+   should I use as a reference? Give its name or a link to it, or say none."** It has to be a design
+   system their organization owns.
+
+If the answer is none, or the user does not know one, work from `_reference/base/` alone. Do not
+ask again.
+
+1. Run `node <skill>/scripts/atonce-download.mjs <name or link>`, or with no argument for
+   `ATONCE_REFERENCE_DS`. It writes the sources to `_reference/<name>/`. Rerun it to get the latest
+   version.
+2. If the download is refused, the message says why (403: the key lacks `ds:read`; 404: there is no
+   such design system on `ATONCE_URL`, or the key's organization does not own it). Tell the user
+   and ask which design system they mean.
+3. Icons and images are not in the download; they live in the Asset Manager.
+
+Copy mechanisms from `_reference/`: how a component, `variants`, a Section, `AGENTS.md` or `rules/`
+look in practice. Never copy its visual language, tokens, components or assets. Never import from
+it and never edit it. It is never uploaded.
+
+## 5. Build
 
 Follow `references/workflow.md` sections 5 to 18: source map, migration plan, tokens, icons and
 assets, vertical slice with its checkpoint message, core components, sections, screens, final check.
@@ -109,20 +142,20 @@ assets, vertical slice with its checkpoint message, core components, sections, s
 Where the workflow says `parallel-workers`, use your subagent tool. Each worker gets the goal, its
 exclusive files, the shared contract and the acceptance checks, as section 7.3 lists.
 
-Where the workflow says to mark files with an orange local-only label, add the path to
-`.atonceignore` instead. That file is what keeps a path off the platform.
+A path that must stay local goes into `.atonceignore`. That file is what keeps a path off the
+platform.
 
-## 5. Finish and upload
+## 6. Finish and upload
 
-1. Run `npm run check`. It must pass.
+1. Run `node <skill>/scripts/check.mjs`. It must pass.
 2. Make sure `ATONCE_URL` and `ATONCE_API_TOKEN` are in `.env`; ask for any that are missing. Then
-   run `node scripts/atonce-upload.mjs --check`. It prints the file counts and the top-level
-   entries that would be sent. Nothing local-only may be in that list; if something is, add it to
-   `.atonceignore` and rerun. `.atonceignore` itself is sent on purpose.
+   run `node <skill>/scripts/atonce-upload.mjs --check`. It prints the file counts and the
+   top-level entries that would be sent. Nothing local-only may be in that list; if something is,
+   add it to `.atonceignore` and rerun. `.atonceignore` itself is sent on purpose.
 3. Give the final report from workflow section 18, then ask exactly:
    **"Done. Upload to Atonce?"** (in the user's language), naming the target `ATONCE_URL`.
-4. Only after a yes, run `node scripts/atonce-upload.mjs`. It uploads sources to the builder and
-   the asset namespace folder to the asset manager.
+4. Only after a yes, run `node <skill>/scripts/atonce-upload.mjs`. It uploads the sources to the
+   builder and `asset-manager/<name>/` to the Asset Manager.
    - If it says the design system already exists, ask the user whether to replace it. Replacing
      deletes what is there. Only after a yes, rerun with `--replace`.
    - If it fails with 401 or 403, the token is wrong or lacks `ds:create` / `assets:write`. With
