@@ -45,19 +45,22 @@ All secrets live in `<project>/.env`, which stays on the user's computer: it is 
    `node <skill>/scripts/atonce-download.mjs --start <link>` with the Atonce link. The first run
    creates `.env`, saves the address of Atonce in it as `ATONCE_URL`, and says which values are
    empty. Never ask the user for `ATONCE_URL`; any link to their Atonce gives it.
-2. For each empty value, tell the user in one or two sentences where to get it (the comments in
+2. If `ATONCE_API_TOKEN` is empty, the script prints the steps to create the key, with the address
+   to open. Give the user all of them, in their language: the scopes and the team cannot be changed
+   later. No team id is needed anywhere; the key carries the team.
+3. For each empty value, tell the user in one or two sentences where to get it (the comments in
    `.env` say where) and ask them to paste it into the chat or into `.env`. If they paste it into
    the chat, write it into `.env` yourself. If they would rather fill in the file, open it for them
    (`open -e .env` on macOS, `notepad .env` on Windows) and say: paste each value right after its
    `=`, with no spaces and no quotes, save, and tell me when it is done.
-3. Never print a token back, never put one in any other file, a commit, or a command line. To use
+4. Never print a token back, never put one in any other file, a commit, or a command line. To use
    one in a command, load `.env` into the shell (`set -a; . ./.env; set +a`) and pass the variable,
    for example `-H "X-Figma-Token: $FIGMA_ACCESS_TOKEN"`.
 
 `ATONCE_API_TOKEN` (with the scope `ds:read`) is needed to start the project.
-`FIGMA_ACCESS_TOKEN` is needed before the first Figma read. The upload scopes (`ds:create`,
-`assets:write`) are needed only for upload; do not block the build on them, ask when you reach
-section 6.
+`FIGMA_ACCESS_TOKEN` is needed before the first Figma read. Ask for a key with the upload scopes
+(`ds:create`, `assets:write`) from the start, so that one key does the whole job. If the user cannot
+get them yet, do not block the build: `ds:read` is enough until section 6.
 
 Read Figma through the REST API with the token (`X-Figma-Token` header), following the two-pass
 reading in the workflow: list pages and sections first, fetch full trees only for chosen nodes.

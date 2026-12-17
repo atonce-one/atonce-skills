@@ -23,11 +23,7 @@ const ENV_TEMPLATE = `# Paste each value right after its "=", with no spaces and
 # Figma → Settings → Security → Personal access tokens (read access to file content is enough)
 FIGMA_ACCESS_TOKEN=
 
-# Atonce organization API key (starts with atn_). Scopes: ds:read to start the project,
-# ds:create and assets:write to upload. ds:create is granted by the Atonce team: ask them for a
-# key for the organization that will own the design system. If the organization has several
-# teams, the key is created with the team that will own the design system. Keys are created at
-# <your Atonce address>/profile/organization and shown only once.
+# Atonce organization API key (starts with atn_). The agent tells you how to create it.
 ATONCE_API_TOKEN=
 `;
 
@@ -49,6 +45,14 @@ const saveAtonceUrl = (path, origin) => {
   writeFileSync(path, named.test(text) ? text.replace(named, () => line) : `${text.trimEnd()}\n${line}\n`);
 };
 
+const apiKeySteps = () => `How to create ATONCE_API_TOKEN, one key for the whole job:
+1. Open ${atonceUrl()}/profile/organization in the organization that will own the design system.
+2. In "API keys" press "Create key" and give it a name.
+3. Tick the scopes ds:read, ds:create and assets:write.
+4. If a "Team" field appears, choose the team that will own the design system. Do not leave "No team" when there are several teams: the upload would be refused.
+5. Press "Create" and copy the key at once. It starts with atn_ and is shown only once.
+If ds:create is not in the list, only the Atonce team can grant it: ask your Atonce contact to create the key with these steps. A key with only ds:read is enough to start the project; the upload needs all three.`;
+
 // Loads <root>/.env, creating it with the empty names when it is missing, and fails with a plain
 // message when a required value is empty. Nobody fills in ATONCE_URL by hand: when it is missing
 // it is taken from `input`, if that is a link, and saved in the file.
@@ -65,7 +69,10 @@ export const loadEnv = (root, required, input) => {
     throw new Error('The address of Atonce is not known yet. Run atonce-download.mjs with a link to one of your design systems, or to any page of your Atonce.');
   }
   const missing = required.filter((name) => !process.env[name]);
-  if (missing.length) throw new Error(`Missing in ${path}: ${missing.join(', ')}. Fill them in and run this again.`);
+  if (missing.length) {
+    const steps = missing.includes('ATONCE_API_TOKEN') ? `\n\n${apiKeySteps()}` : '';
+    throw new Error(`Missing in ${path}: ${missing.join(', ')}. Fill them in and run this again.${steps}`);
+  }
 };
 
 export const atonceUrl = () => originOf(process.env.ATONCE_URL);

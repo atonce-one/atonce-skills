@@ -111,8 +111,9 @@ your organization. Whoever creates the key does this:
 1. Switch to the organization that will own the design system and open
    `/profile/organization` on your Atonce.
 2. In **API keys** press **Create key**, give it a name, and tick `ds:read`, `ds:create` and
-   `assets:write`. If the organization has several teams, choose the team that will own the design
-   system.
+   `assets:write`. The **Team** field appears once `ds:create` is ticked. If the organization has
+   several teams, choose the team that will own the design system: with **No team** the upload is
+   refused.
 3. Copy the key at once and pass it on. It starts with `atn_` and is shown only one time.
 
 A key can be revoked on the same page when the work is done.

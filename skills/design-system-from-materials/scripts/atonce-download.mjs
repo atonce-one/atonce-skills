@@ -230,6 +230,9 @@ const selfTest = () => {
     loadEnv(root, ['ATONCE_URL'], link);
     assert.equal(atonceUrl(), 'https://atonce.example.com');
     assert.deepEqual(readFileSync(join(root, '.env'), 'utf8').trim().split('\n').sort(), ['ATONCE_API_TOKEN=x', 'ATONCE_URL=https://atonce.example.com']);
+    delete process.env.ATONCE_API_TOKEN;
+    writeFileSync(join(root, '.env'), '');
+    assert.throws(() => loadEnv(root, ['ATONCE_API_TOKEN'], link), /atonce\.example\.com\/profile\/organization[^]*ds:read, ds:create and assets:write[^]*"Team"/);
     rmSync(root, { recursive: true });
   }
   checkSameAtonce(link);
