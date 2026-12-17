@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Gets design system files from Atonce into the current folder, the project folder.
 //
-//   node atonce-download.mjs --start          start the project: Atonce's template with its local
-//                                             storybook, and the whole template in _reference/base/
+//   node atonce-download.mjs --start <link>   start the project: Atonce's template with its local
+//                                             storybook, and the whole template in _reference/base/.
+//                                             The link, to any page of Atonce, gives its address; it
+//                                             is saved in .env and not needed again
 //   node atonce-download.mjs <name or link>   download a design system into _reference/<name>/ as a
 //                                             worked example (replaces an earlier copy)
 //   node atonce-download.mjs                  the same for ATONCE_REFERENCE_DS from .env
@@ -11,11 +13,12 @@
 // Sources only: assets (icons, images) live in the Asset Manager and are not in the archive.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { ignoreMatcher, zipOf } from './atonce-upload.mjs';
-import { ASSET_MANAGER_DIR, atonceUrl, explain, isMain, loadEnv } from './project.mjs';
+import { ASSET_MANAGER_DIR, atonceUrl, explain, isLink, isMain, loadEnv, originOf } from './project.mjs';
 
 const REFERENCE_DIR = '_reference';
 // The template every Atonce design system is created from. Its template.json lists, per preset,
@@ -29,7 +32,7 @@ const LOCAL_ONLY = ['/_reference/', `/${ASSET_MANAGER_DIR}/`, '/docs/', '/memos/
 const GITIGNORE = ['node_modules/', 'dist/', '.env', '.env.*', '_reference/', '.DS_Store'];
 const HINTS = {
   401: 'The key in ATONCE_API_TOKEN is wrong, revoked or expired.',
-  403: 'The key lacks the ds:read scope. An organization admin can create a key with ds:read at <ATONCE_URL>/profile/organization.',
+  403: 'The key lacks the ds:read scope. An organization admin can create a key with ds:read on the /profile/organization page of Atonce.',
   404: 'There is no design system with that name, or the key\'s organization may not read it.',
 };
 
@@ -44,7 +47,7 @@ const nameInLink = (url) => {
 // A design system name, or a link to it in the product.
 export const nameFrom = (input) => {
   const text = input.trim();
-  const name = /^https?:\/\//i.test(text) ? nameInLink(new URL(text)) : text;
+  const name = isLink(text) ? nameInLink(new URL(text)) : text;
   if (!name || name === '.' || name === '..' || /[\\/\0]/.test(name)) throw new Error(`Not a design system name: "${input}"`);
   return name;
 };
@@ -137,6 +140,9 @@ const archive = async (name, query = '') => {
     headers: { Authorization: `Bearer ${process.env.ATONCE_API_TOKEN}` },
   });
   if (!response.ok) await fail(response, name);
+  if (response.headers.get('content-type')?.includes('text/html')) {
+    throw new Error(`${atonceUrl()} answered with a web page, not with the archive of "${name}". Check that ATONCE_URL in .env is the address of Atonce.`);
+  }
   return unzip(Buffer.from(await response.arrayBuffer()));
 };
 
@@ -160,10 +166,16 @@ const download = async (root, input) => {
   console.log(`downloaded ${name}: ${files.length} files in ${join(REFERENCE_DIR, name)}/ (assets are not included)`);
 };
 
+// A key works on one Atonce only, so a link to another one cannot work, and the key must not go there.
+const checkSameAtonce = (input) => {
+  if (!isLink(input) || originOf(input) === atonceUrl()) return;
+  throw new Error(`The link is to ${originOf(input)}, but ATONCE_URL in .env is ${atonceUrl()}. Use a link and a key from the same Atonce.`);
+};
+
 const start = async (root) => {
   const entries = await archive(TEMPLATE, '?storybook=true').catch((error) => {
     if (!error.message.includes(': 404.')) throw error;
-    throw new Error(`${atonceUrl()} does not give its template to API keys yet. It needs a newer Atonce version: tell your Atonce contact.`);
+    throw new Error(`${atonceUrl()} does not give its template to API keys yet. Its version is too old, or its template is empty: tell your Atonce contact.`);
   });
   const { project, reference } = starterOf(safeEntries(entries, root));
   const taken = project.filter((file) => existsSync(join(root, file.rel))).map((file) => file.rel);
@@ -200,6 +212,31 @@ const selfTest = () => {
   assert.equal(nameFrom('https://atonce.example.com/builder/team-1a2b-acme/components/Card?x=1'), 'team-1a2b-acme');
   assert.throws(() => nameFrom('https://x.test/..'), /Not a design system/);
 
+  for (const pasted of ['https://atonce.example.com', 'https://atonce.example.com/', ' https://atonce.example.com/builder/acme?tab=1 ', 'atonce.example.com/builder']) {
+    process.env.ATONCE_URL = pasted;
+    assert.equal(atonceUrl(), 'https://atonce.example.com', pasted);
+  }
+  process.env.ATONCE_URL = 'http://localhost:8080/builder';
+  assert.equal(atonceUrl(), 'http://localhost:8080');
+  process.env.ATONCE_URL = 'https://';
+  assert.throws(() => atonceUrl(), /Not an address/);
+  process.env.ATONCE_URL = 'ttps://atonce.example.com';
+  assert.throws(() => atonceUrl(), /Not an address/);
+
+  const link = 'https://atonce.example.com/builder/acme';
+  for (const env of ['ATONCE_URL=\nATONCE_API_TOKEN=x\n', 'ATONCE_API_TOKEN=x\n']) {
+    const root = mkdtempSync(join(tmpdir(), 'atonce-'));
+    writeFileSync(join(root, '.env'), env);
+    delete process.env.ATONCE_URL;
+    loadEnv(root, ['ATONCE_URL'], link);
+    assert.equal(atonceUrl(), 'https://atonce.example.com');
+    assert.deepEqual(readFileSync(join(root, '.env'), 'utf8').trim().split('\n').sort(), ['ATONCE_API_TOKEN=x', 'ATONCE_URL=https://atonce.example.com']);
+    rmSync(root, { recursive: true });
+  }
+  checkSameAtonce(link);
+  checkSameAtonce('acme');
+  assert.throws(() => checkSameAtonce('https://other.example.com/builder/acme'), /same Atonce/);
+
   const file = (rel, body = rel) => ({ rel, data: Buffer.from(body) });
   const template = [
     file('template.json', JSON.stringify({ presets: { minimal: ['AGENTS.md', 'rules/', 'components/types.ts'] } })),
@@ -218,9 +255,11 @@ const main = async () => {
   const args = process.argv.slice(2);
   if (args.includes('--self-test')) return selfTest();
   const root = process.cwd();
-  loadEnv(root, ['ATONCE_URL', 'ATONCE_API_TOKEN']);
+  const given = args.find((arg) => !arg.startsWith('--'));
+  loadEnv(root, ['ATONCE_URL', 'ATONCE_API_TOKEN'], given);
+  const input = given || process.env.ATONCE_REFERENCE_DS;
+  checkSameAtonce(input);
   if (args.includes('--start')) return start(root);
-  const input = args.find((arg) => !arg.startsWith('--')) || process.env.ATONCE_REFERENCE_DS;
   if (!input) throw new Error('Give a design system name or link, or set ATONCE_REFERENCE_DS in .env.');
   await download(root, input);
 };

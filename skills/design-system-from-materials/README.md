@@ -12,6 +12,7 @@ Use the design-system-from-materials skill from https://github.com/atonce-one/at
 Project folder: ~/Atonce/Acme Mobile
 Design system: <Figma link>
 Screens: <Figma link>
+Reference: <link to one of your design systems in Atonce>
 ```
 
 The design system is named after the project folder, in lower case with dashes: `Acme Mobile`
@@ -20,10 +21,10 @@ becomes `acme-mobile`. The folder name needs Latin letters or digits.
 Your computer needs [Node.js](https://nodejs.org) 20.19 or newer. The agent checks this and tells
 you if it is missing.
 
-To give the agent one of your finished Atonce design systems as a worked example, add a line such
-as `Reference: <design system name or link>`. It has to be a design system that your organization
-owns. The agent downloads the latest version of it. If you name none, the agent asks which design
-system to use; answer `none` to work from the Atonce template alone.
+The reference is one of your finished Atonce design systems: open it in the browser and copy the
+link. The agent downloads it as a worked example and learns from the link where your Atonce is. It
+has to be a design system that your organization owns. If you have none, give the address you open
+Atonce at instead, and the agent works from the Atonce template alone.
 
 A new project runs locally from the first minute: the agent starts `npm run dev` and gives you an
 address where you can look at components, screens, assets and tokens as they appear.
@@ -40,11 +41,10 @@ file stays on your computer: it is never committed and never uploaded. How to fi
 | Variable | What it is |
 |---|---|
 | `FIGMA_ACCESS_TOKEN` | A Figma personal access token. Figma → Settings → Security → Personal access tokens. Read access to file content is enough. |
-| `ATONCE_URL` | The address you open Atonce at in your browser, without a trailing slash. |
 | `ATONCE_API_TOKEN` | An Atonce organization API key. See below. |
-| `ATONCE_REFERENCE_DS` | Optional. The name of, or a link to, an Atonce design system to download as a reference. Only needed if you use one. |
+| `ATONCE_REFERENCE_DS` | A link to one of your design systems in Atonce, copied from the browser. Optional if you paste the link into the chat. |
 
-All three are needed from the start: the Atonce values to download the starting project, the Figma
+Both tokens are needed from the start: the Atonce key to download the starting project, the Figma
 token to read your materials. The upload at the end uses the same Atonce key.
 
 ### Fill in the `.env` file
@@ -54,11 +54,12 @@ token to read your materials. The upload at the end uses the same Atonce key.
 
 ```text
 FIGMA_ACCESS_TOKEN=figd_Ab12Cd34Ef56
-ATONCE_URL=https://atonce.example.com
 ATONCE_API_TOKEN=atn_Ab12Cd34Ef56
+ATONCE_REFERENCE_DS=https://atonce.example.com/builder/acme-mobile
 ```
 
-Paste each value right after its `=`. No spaces, no quotes, one value on a line.
+Paste each value right after its `=`. No spaces, no quotes, one value on a line. The agent adds one
+more line, `ATONCE_URL`, with the address it took from your link.
 
 **The easy way: let the agent open the file.**
 
@@ -110,7 +111,7 @@ The key needs these scopes:
 your organization. Whoever creates the key does this:
 
 1. Switch to the organization that will own the design system and open
-   `<ATONCE_URL>/profile/organization`.
+   `/profile/organization` on your Atonce.
 2. In **API keys** press **Create key**, give it a name, and tick `ds:read`, `ds:create` and
    `assets:write`. If the organization has several teams, choose the team that will own the design
    system.
@@ -128,7 +129,7 @@ A key can be revoked on the same page when the work is done.
 | 413 | The sources are over the size limit. Add what should stay local to `.atonceignore`. |
 
 If a download is refused: 401 means the key is wrong and 403 means it lacks `ds:read`. For a
-reference, 404 means there is no design system with that name on `ATONCE_URL` or the key's
+reference, 404 means there is no design system with that name on your Atonce or the key's
 organization does not own it. For the starting project, 404 means this Atonce does not hand its
 template to API keys yet.
 

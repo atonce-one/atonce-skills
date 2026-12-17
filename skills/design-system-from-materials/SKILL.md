@@ -31,15 +31,20 @@ the upload. Where the workflow says not to stop for questions, the two questions
   system name on Atonce and the asset namespace. The name needs Latin letters or digits.
 - **Figma links.** One or more design system libraries, and the screens to implement.
 - **Tokens**, in `<project>/.env` (section 1).
-- **Reference** (optional). The name of one of the user's own Atonce design systems, or a link to
-  it, to use as a worked example. If the user names none, ask which one to use (section 4).
+- **Atonce link.** A link to one of the user's own Atonce design systems. It gives both the address
+  of Atonce and the reference, a worked example (section 4). If the user gave none, ask once, at the
+  start, in their language: **"Which Atonce design system should I use as a reference? Paste a link
+  to it. If you have none, paste the address you open Atonce at."** It has to be a design system
+  their organization owns.
 
 ## 1. Tokens
 
 All secrets live in `<project>/.env`, which stays on the user's computer: it is never uploaded.
 
-1. Create the project folder if it is missing. Run `node <skill>/scripts/atonce-download.mjs --start`.
-   The first run creates `.env` with the names and says which values are empty.
+1. Create the project folder if it is missing. Run
+   `node <skill>/scripts/atonce-download.mjs --start <link>` with the Atonce link. The first run
+   creates `.env`, saves the address of Atonce in it as `ATONCE_URL`, and says which values are
+   empty. Never ask the user for `ATONCE_URL`; any link to their Atonce gives it.
 2. For each empty value, tell the user in one or two sentences where to get it (the comments in
    `.env` say where) and ask them to paste it into the chat or into `.env`. If they paste it into
    the chat, write it into `.env` yourself. If they would rather fill in the file, open it for them
@@ -49,7 +54,7 @@ All secrets live in `<project>/.env`, which stays on the user's computer: it is 
    one in a command, load `.env` into the shell (`set -a; . ./.env; set +a`) and pass the variable,
    for example `-H "X-Figma-Token: $FIGMA_ACCESS_TOKEN"`.
 
-`ATONCE_URL` and `ATONCE_API_TOKEN` (with the scope `ds:read`) are needed to start the project.
+`ATONCE_API_TOKEN` (with the scope `ds:read`) is needed to start the project.
 `FIGMA_ACCESS_TOKEN` is needed before the first Figma read. The upload scopes (`ds:create`,
 `assets:write`) are needed only for upload; do not block the build on them, ask when you reach
 section 6.
@@ -67,7 +72,8 @@ system is created from, with a local storybook. It needs Node.js 20.19 or newer 
 the 22 line); check `node --version` first and tell the user to install Node.js if it is missing or
 older.
 
-1. Run `node <skill>/scripts/atonce-download.mjs --start`. It writes into the project folder:
+1. Run `node <skill>/scripts/atonce-download.mjs --start` again, now that `.env` is filled in. It
+   writes into the project folder:
    - the contract files of the template: `AGENTS.md`, `rules/`, `components/types.ts`, `ds.json`,
      `styles.css`, `tailwind.css`, `styles/`;
    - the local storybook: `dev/`, `package.json`, `tsconfig.json`, `vite.config.ts`;
@@ -76,8 +82,8 @@ older.
      example of the contract.
 
    If it is refused, the message says why. 403: the key lacks `ds:read`. "does not give its
-   template to API keys yet": this Atonce is too old for the skill; tell the user to ask their
-   Atonce contact. It refuses to write into a folder that already holds a project.
+   template to API keys yet": this Atonce is too old for the skill or its template is empty;
+   tell the user to ask their Atonce contact. It refuses to write into a folder that already holds a project.
 2. Run `npm install`, then `node <skill>/scripts/check.mjs`. It must pass with no edits.
 3. Run `npm run dev` in the background and tell the user the address it prints. The storybook
    shows components, screens, assets and tokens, so you and the user can look at every step
@@ -115,18 +121,16 @@ system of the user's own organization. Which one, first match wins:
 
 1. the one the user names, by name or by a link to it in the product;
 2. `ATONCE_REFERENCE_DS` in `.env`;
-3. otherwise ask the user once, at the start, in their language: **"Which Atonce design system
-   should I use as a reference? Give its name or a link to it, or say none."** It has to be a design
-   system their organization owns.
+3. the answer to the question in Inputs.
 
-If the answer is none, or the user does not know one, work from `_reference/base/` alone. Do not
-ask again.
+If that answer is only the address of Atonce, work from `_reference/base/` alone. Do not ask again.
 
 1. Run `node <skill>/scripts/atonce-download.mjs <name or link>`, or with no argument for
    `ATONCE_REFERENCE_DS`. It writes the sources to `_reference/<name>/`. Rerun it to get the latest
    version.
-2. If the download is refused, the message says why (403: the key lacks `ds:read`; 404: there is no
-   such design system on `ATONCE_URL`, or the key's organization does not own it). Tell the user
+2. If the message says that the link is to another Atonce, ask the user which one they mean.
+   Otherwise, if the download is refused, the message says why (403: the key lacks `ds:read`; 404: there is no
+   such design system on this Atonce, or the key's organization does not own it). Tell the user
    and ask which design system they mean.
 3. Icons and images are not in the download; they live in the Asset Manager.
 
@@ -148,12 +152,12 @@ platform.
 ## 6. Finish and upload
 
 1. Run `node <skill>/scripts/check.mjs`. It must pass.
-2. Make sure `ATONCE_URL` and `ATONCE_API_TOKEN` are in `.env`; ask for any that are missing. Then
-   run `node <skill>/scripts/atonce-upload.mjs --check`. It prints the file counts and the
+2. Make sure `ATONCE_API_TOKEN` is in `.env`; ask for it if it is missing. Then run `node <skill>/scripts/atonce-upload.mjs --check`. It prints the file counts and the
    top-level entries that would be sent. Nothing local-only may be in that list; if something is,
    add it to `.atonceignore` and rerun. `.atonceignore` itself is sent on purpose.
 3. Give the final report from workflow section 18, then ask exactly:
-   **"Done. Upload to Atonce?"** (in the user's language), naming the target `ATONCE_URL`.
+   **"Done. Upload to Atonce?"** (in the user's language), naming the target, which is `ATONCE_URL`
+   in `.env`.
 4. Only after a yes, run `node <skill>/scripts/atonce-upload.mjs`. It uploads the sources to the
    builder and `asset-manager/<name>/` to the Asset Manager.
    - If it says the design system already exists, ask the user whether to replace it. Replacing
