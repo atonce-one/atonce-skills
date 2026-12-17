@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { ignoreMatcher, zipOf } from './atonce-upload.mjs';
-import { ASSET_MANAGER_DIR, atonceUrl, explain, isLink, isMain, loadEnv, originOf } from './project.mjs';
+import { ASSET_MANAGER_DIR, atonceUrl, checkSameAtonce, explain, isLink, isMain, loadEnv } from './project.mjs';
 
 const REFERENCE_DIR = '_reference';
 // The template every Atonce design system is created from. Its template.json lists, per preset,
@@ -163,12 +163,6 @@ const download = async (root, input) => {
   const files = safeEntries(await archive(name), resolve(root, REFERENCE_DIR, name));
   replaceReference(root, name, files);
   console.log(`downloaded ${name}: ${files.length} files in ${join(REFERENCE_DIR, name)}/ (assets are not included)`);
-};
-
-// A key works on one Atonce only, so a link to another one cannot work, and the key must not go there.
-const checkSameAtonce = (input) => {
-  if (!isLink(input) || originOf(input) === atonceUrl()) return;
-  throw new Error(`The link is to ${originOf(input)}, but ATONCE_URL in .env is ${atonceUrl()}. Use a link and a key from the same Atonce.`);
 };
 
 const start = async (root) => {

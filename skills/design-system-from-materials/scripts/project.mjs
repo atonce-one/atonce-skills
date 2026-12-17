@@ -20,7 +20,7 @@ export const ASSET_MANAGER_DIR = 'asset-manager';
 const ENV_TEMPLATE = `# Paste each value right after its "=", with no spaces and no quotes.
 # This file stays on your computer: it is never uploaded.
 
-# Figma → Settings → Security → Personal access tokens (read access to file content is enough)
+# Figma personal access token. The agent tells you how to create it.
 FIGMA_ACCESS_TOKEN=
 
 # Atonce organization API key (starts with atn_). The agent tells you how to create it.
@@ -45,7 +45,14 @@ const saveAtonceUrl = (path, origin) => {
   writeFileSync(path, named.test(text) ? text.replace(named, () => line) : `${text.trimEnd()}\n${line}\n`);
 };
 
-const apiKeySteps = () => `How to create ATONCE_API_TOKEN, one key for the whole job:
+export const FIGMA_TOKEN_STEPS = `How to create FIGMA_ACCESS_TOKEN:
+1. In Figma open the account menu, then "Settings" and the "Security" tab.
+2. Under "Personal access tokens" press "Generate new token" and give it a name.
+3. Among the scopes choose reading of file content: "file_content:read", also shown as "File content: Read-only". Nothing else is needed.
+4. Copy the token at once. It is shown only once.
+The Figma account has to be one that can open the files.`;
+
+export const apiKeySteps = () => `How to create ATONCE_API_TOKEN, one key for the whole job:
 1. Open ${atonceUrl()}/profile/organization in the organization that will own the design system.
 2. In "API keys" press "Create key" and give it a name.
 3. Tick the scopes ds:read, ds:create and assets:write.
@@ -70,12 +77,21 @@ export const loadEnv = (root, required, input) => {
   }
   const missing = required.filter((name) => !process.env[name]);
   if (missing.length) {
-    const steps = missing.includes('ATONCE_API_TOKEN') ? `\n\n${apiKeySteps()}` : '';
-    throw new Error(`Missing in ${path}: ${missing.join(', ')}. Fill them in and run this again.${steps}`);
+    const steps = [
+      ...(missing.includes('FIGMA_ACCESS_TOKEN') ? [FIGMA_TOKEN_STEPS] : []),
+      ...(missing.includes('ATONCE_API_TOKEN') ? [apiKeySteps()] : []),
+    ];
+    throw new Error([`Missing in ${path}: ${missing.join(', ')}.`, ...steps].join('\n\n'));
   }
 };
 
 export const atonceUrl = () => originOf(process.env.ATONCE_URL);
+
+// A key works on one Atonce only, so a link to another one cannot work, and the key must not go there.
+export const checkSameAtonce = (input) => {
+  if (!isLink(input) || originOf(input) === atonceUrl()) return;
+  throw new Error(`The link is to ${originOf(input)}, but ATONCE_URL in .env is ${atonceUrl()}. Use a link and a key from the same Atonce. If the link is the right one, delete the ATONCE_URL line from .env and run this again.`);
+};
 
 // Node reports an address it cannot reach as a bare "fetch failed"; the reason is in the cause.
 export const explain = (error) =>

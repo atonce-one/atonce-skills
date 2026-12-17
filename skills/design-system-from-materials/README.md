@@ -4,91 +4,39 @@ Builds a design system from Figma libraries and example screens in a folder on y
 it, and uploads it to Atonce when you agree. The starting project comes from Atonce: the agent
 downloads the template every Atonce design system is created from, together with a local storybook.
 
-## What to give the agent
+## How to start
+
+Tell the agent:
 
 ```text
 Use the design-system-from-materials skill from https://github.com/atonce-one/atonce-skills
-
-Project folder: ~/Atonce/Acme Mobile
-Design system: <Figma link>
-Screens: <Figma link>
-Reference: <link to one of your design systems in Atonce>
 ```
 
-The design system is named after the project folder, in lower case with dashes: `Acme Mobile`
-becomes `acme-mobile`. The folder name needs Latin letters or digits.
+It leads you through the setup in the chat, one question at a time, and checks every answer before
+it starts to work. You do not have to prepare anything or read further. It asks for:
 
-Your computer needs [Node.js](https://nodejs.org) 20.19 or newer. The agent checks this and tells
-you if it is missing.
+1. a folder for the project. The design system is named after it: `Acme Mobile` becomes
+   `acme-mobile`;
+2. the Figma links: the design system and the screens to build;
+3. a link to one of your Atonce design systems, to use as a worked example, or the address you open
+   Atonce at if you have none;
+4. a Figma access token and an Atonce API key. It tells you where to create each one.
 
-The reference is one of your finished Atonce design systems: open it in the browser and copy the
-link. The agent downloads it as a worked example and learns from the link where your Atonce is. It
-has to be a design system that your organization owns. If you have none, give the address you open
-Atonce at instead, and the agent works from the Atonce template alone.
+If you have some of this at hand, put it in the first message and the agent skips those questions.
 
 A new project runs locally from the first minute: the agent starts `npm run dev` and gives you an
 address where you can look at components, screens, assets and tokens as they appear.
 
-Your Atonce has to be recent enough to hand its template to an API key. If it is not, the agent
-says so at the first step; ask your Atonce contact.
+The rest of this page is for people who want the details.
 
 ## Access
 
-The agent needs two tokens. They live in a file named `.env` inside the project folder. That
-file stays on your computer: it is never committed and never uploaded. How to fill it in is described
-[below](#fill-in-the-env-file).
+The two keys live in a file named `.env` inside the project folder. That file stays on your
+computer: it is never committed and never uploaded. You can paste the keys into the chat, or ask the
+agent to open the file so that they do not pass through the chat. Keys are passwords: do not send the
+file to anyone, and revoke a key that got out.
 
-| Token | What it is |
-|---|---|
-| `FIGMA_ACCESS_TOKEN` | A Figma personal access token. Figma → Settings → Security → Personal access tokens. Read access to file content is enough. |
-| `ATONCE_API_TOKEN` | An Atonce organization API key. See below. |
-
-Both are needed from the start: the Atonce key to download the starting project, the Figma
-token to read your materials. The upload at the end uses the same Atonce key.
-
-### Fill in the `.env` file
-
-`.env` is a plain text file with one `NAME=value` line for each token. Filled in, it looks like this
-(the values here are made up):
-
-```text
-FIGMA_ACCESS_TOKEN=figd_Ab12Cd34Ef56
-ATONCE_API_TOKEN=atn_Ab12Cd34Ef56
-```
-
-Paste each value right after its `=`. No spaces, no quotes, one value on a line. The agent may add
-lines of its own; leave them as they are.
-
-**The easy way: let the agent open the file.**
-
-1. Tell the agent: `Create the .env file and open it for me`. It creates the file with the names
-   already in it, each with a note on where to get the value, and opens it in a text editor.
-2. Paste each value after its `=`.
-3. Save (Cmd+S on a Mac, Ctrl+S on Windows) and close the window.
-4. Tell the agent that the file is ready.
-
-You can also paste the values into the chat and the agent writes the file for you. The tokens then
-pass through the chat.
-
-**By hand on a Mac.**
-
-1. Open TextEdit and choose **Format → Make Plain Text**.
-2. Copy the example above into the window and replace the made-up values with yours.
-3. Choose **File → Save**. Type `.env` as the name, pick the project folder, untick
-   **If no extension is provided, use ".txt"**, and press **Save**.
-4. The Mac warns that names that begin with a dot are reserved for the system. Choose **Use "."**.
-5. Finder hides files whose names begin with a dot. Press Cmd+Shift+. in the project folder to see
-   the file.
-
-**By hand on Windows.**
-
-1. Open Notepad, copy the example above into the window and replace the made-up values with yours.
-2. Choose **File → Save as**. Pick the project folder, set **Save as type** to **All files**, type
-   `.env` as the file name, and press **Save**.
-3. If the file is named `.env.txt`, turn on **View → Show → File name extensions** in File Explorer
-   and remove `.txt` from the name.
-
-Tokens are passwords. Do not send the file to anyone, and revoke a token that got out.
+The Figma token needs to read file content, nothing else.
 
 ### The Atonce API token
 
@@ -136,6 +84,8 @@ template to API keys yet.
 
 - `SKILL.md` and `references/workflow.md` — the instructions for the agent.
 - `scripts/` — the tools the agent runs from the project folder. They need only Node.js.
+  - `setup.mjs` — checks before the work starts that the links open and the keys have every right the
+    job needs, and says what to ask for next. It changes nothing on Figma or Atonce.
   - `atonce-download.mjs` — starts the project from the Atonce template and its storybook, and
     downloads a reference design system into `_reference/`.
   - `check.mjs` — checks the project before upload: every asset a source refers to exists, asset

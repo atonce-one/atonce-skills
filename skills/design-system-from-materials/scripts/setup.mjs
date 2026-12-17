@@ -1,0 +1,179 @@
+#!/usr/bin/env node
+// Checks, before any work starts, that the project has everything it needs. Stops at the first
+// thing that is missing or wrong and prints what to ask the user. Run it from the project folder
+// after every answer, with all the links the user gave so far, until it says the setup is complete.
+//
+//   node setup.mjs [--figma <link>]... [--atonce <link>]
+//   node setup.mjs --self-test
+//
+// It changes nothing on Figma or Atonce: see uploadProblem for how the upload is tried.
+
+import assert from 'node:assert/strict';
+import { nameFrom } from './atonce-download.mjs';
+import { FIGMA_TOKEN_STEPS, apiKeySteps, atonceUrl, checkSameAtonce, explain, isLink, isMain, loadEnv, namespaceOf } from './project.mjs';
+
+const TEMPLATE = 'base';
+const UPLOADS = '/api/v1/design-systems/uploads';
+const ASK_FIGMA = `Ask the user for the Figma links: the design system (one or more libraries) and the screens to build from it. In Figma: open the file, press "Share", then "Copy link".`;
+const ASK_ATONCE = `Ask the user for a link to a design system they already have in Atonce: open it there and copy the address from the browser. Explain why: it is read as an example of how a finished one is built, nothing in it changes, and it shows where their Atonce is. If they have none, the address they open Atonce at is enough. The design system has to belong to their own organization.`;
+
+export const nodeIsSupported = (version) => {
+  const [major, minor] = version.split('.').map(Number);
+  return major > 22 || (major === 22 && minor >= 12) || (major === 20 && minor >= 19);
+};
+
+// figma.com/design/<key>/<title>, or figma.com/design/<key>/branch/<branch key>/<title>
+export const figmaKey = (link) => {
+  const url = isLink(link) && URL.canParse(link) ? new URL(link) : null;
+  const [kind, key, branch, branchKey] = url?.pathname.split('/').filter(Boolean) ?? [];
+  if (!url || !/(^|\.)figma\.com$/.test(url.hostname) || !['design', 'file', 'proto', 'board'].includes(kind) || !key) {
+    throw new Error(`"${link}" is not a link to a Figma file. ${ASK_FIGMA}`);
+  }
+  return branch === 'branch' && branchKey ? branchKey : key;
+};
+
+// The design system a link opens, or null when it is only the address of Atonce.
+export const referenceIn = (link) => (/\/builder\/[^/?#]+/.test(link) ? nameFrom(link) : null);
+
+const checkFigma = async (link) => {
+  const response = await fetch(`https://api.figma.com/v1/files/${figmaKey(link)}?depth=1`, {
+    headers: { 'X-Figma-Token': process.env.FIGMA_ACCESS_TOKEN },
+  });
+  if (response.ok) return (await response.json()).name;
+  const reason = await response.text();
+  if (response.status === 429) throw new Error('Figma asks to slow down. Wait a minute and run this again.');
+  if (/invalid token|token expired/i.test(reason)) {
+    throw new Error(`Figma does not accept FIGMA_ACCESS_TOKEN: it is mistyped, revoked or expired. The user needs to copy it again or create a new one.\n\n${FIGMA_TOKEN_STEPS}`);
+  }
+  if (/scope/i.test(reason)) throw new Error(`FIGMA_ACCESS_TOKEN lacks the scope file_content:read. The user needs a new token.\n\n${FIGMA_TOKEN_STEPS}`);
+  throw new Error(`Figma does not open ${link} for this token (${response.status}). Ask the user to open the link in the browser with the Figma account the token was created in. If it does not open, the link is wrong or the owner of the file has to share it with that account.`);
+};
+
+const atonce = (path, init = {}) =>
+  fetch(`${atonceUrl()}${path}`, { ...init, headers: { Authorization: `Bearer ${process.env.ATONCE_API_TOKEN}`, ...init.headers } });
+
+const checkRead = async (reference) => {
+  const response = await atonce(`/api/v1/design-systems/${encodeURIComponent(reference ?? TEMPLATE)}/download`);
+  await response.body?.cancel();
+  if (response.status === 401) throw new Error(`ATONCE_API_TOKEN is wrong, revoked or expired. The user needs a new key.\n\n${apiKeySteps()}`);
+  if (response.status === 403) throw new Error(`The key lacks the scope ds:read, and the scopes of a key cannot be changed. The user needs a new key.\n\n${apiKeySteps()}`);
+  if (response.status === 404 && reference) {
+    throw new Error(`The organization of this key has no design system "${reference}". Either the link is to a design system of another organization, or the key was created in another one. Ask the user which of the two to replace.`);
+  }
+  // Without a reference only the scope is checked here; atonce-download.mjs --start reports a missing template.
+  if (!response.ok && response.status !== 404) throw new Error(`Atonce answered ${response.status}. Run this again in a minute.`);
+};
+
+const postJson = (path, body) => atonce(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+// What would make the upload fail at the end, or null. Atonce checks the scope, then the team, then
+// the files, so finishing an upload that was sent no files gets through the first two and is thrown
+// away with 409. For assets, an empty list gets past the scope and is refused with 422.
+export const uploadProblem = async () => {
+  const start = await postJson(UPLOADS, { filename: 'setup-check.zip', size_bytes: 1 });
+  if (start.status === 403) return 'The key lacks the scope ds:create.';
+  if (!start.ok) return `Atonce answered ${start.status} when asked to start an upload.`;
+  const { upload_id: id, temp_storage_key, multipart_upload_id } = await start.json();
+  const finish = await postJson(`${UPLOADS}/${id}/complete`, { temp_storage_key, multipart_upload_id, size_bytes: 1 });
+  if (finish.status === 400) return 'The organization has several teams and the key was created with "No team".';
+  if (finish.status !== 409) return `Atonce answered ${finish.status} when asked to finish an upload.`;
+  const form = new FormData();
+  form.append('manifest', JSON.stringify({ entries: [] }));
+  form.append('files', new Blob(['x']), 'setup-check.txt');
+  const assets = await atonce('/api/v1/assets/uploads/batch', { method: 'POST', body: form });
+  if (assets.status === 403) return 'The key lacks the scope assets:write.';
+  return assets.status === 422 ? null : `Atonce answered ${assets.status} when asked to take assets.`;
+};
+
+const linksIn = (args) => {
+  const links = { '--figma': [], '--atonce': [] };
+  for (let at = 0; at < args.length; at += 2) {
+    if (!links[args[at]] || !args[at + 1]) throw new Error('Usage: node setup.mjs [--figma <link>]... [--atonce <link>]');
+    links[args[at]].push(args[at + 1]);
+  }
+  return { figma: links['--figma'], atonceLink: links['--atonce'].at(-1) };
+};
+
+const setup = async (root, { figma, atonceLink }) => {
+  if (!nodeIsSupported(process.versions.node)) {
+    throw new Error(`Node.js ${process.versions.node} is too old. Ask the user to install the current LTS version from https://nodejs.org.`);
+  }
+  console.log(`ok: the design system will be named "${namespaceOf(root)}", after the project folder`);
+
+  if (!figma.length) throw new Error(ASK_FIGMA);
+  figma.forEach(figmaKey);
+  console.log(`ok: ${figma.length} Figma link(s)`);
+
+  if (!atonceLink) throw new Error(ASK_ATONCE);
+  if (!isLink(atonceLink)) throw new Error(`"${atonceLink}" is not a link. It has to start with https://. ${ASK_ATONCE}`);
+  loadEnv(root, ['ATONCE_URL'], atonceLink);
+  checkSameAtonce(atonceLink);
+  const reference = referenceIn(atonceLink);
+  console.log(`ok: Atonce is at ${atonceUrl()}, the reference is ${reference ?? 'the Atonce template'}`);
+
+  loadEnv(root, ['FIGMA_ACCESS_TOKEN']);
+  for (const link of figma) console.log(`ok: can read "${await checkFigma(link)}" in Figma`);
+
+  loadEnv(root, ['ATONCE_API_TOKEN']);
+  await checkRead(reference);
+  console.log(`ok: the Atonce key can download${reference ? ` "${reference}"` : ''}`);
+  const problem = await uploadProblem();
+  if (!problem) {
+    console.log('ok: the Atonce key can upload');
+    console.log('\nSetup is complete.');
+    return;
+  }
+  console.log(`\nSetup is complete, except that the upload at the end would be refused: ${problem}`);
+  console.log(`Tell the user now and offer two ways: replace the key first, or start building and replace it before the upload.\n\n${apiKeySteps()}`);
+};
+
+const selfTest = async () => {
+  for (const version of ['20.19.0', '22.12.1', '23.0.0', '24.1.0']) assert.ok(nodeIsSupported(version), version);
+  for (const version of ['18.20.0', '20.18.9', '21.7.0', '22.11.0']) assert.ok(!nodeIsSupported(version), version);
+
+  assert.equal(figmaKey('https://www.figma.com/design/AbC123/My-Library?node-id=1-2'), 'AbC123');
+  assert.equal(figmaKey('https://figma.com/file/AbC123'), 'AbC123');
+  assert.equal(figmaKey('https://www.figma.com/design/AbC123/branch/Def456/My-Library'), 'Def456');
+  for (const bad of ['AbC123', 'https://www.figma.com/files/team/1', 'https://notfigma.com/design/AbC123', 'https://']) {
+    assert.throws(() => figmaKey(bad), /not a link to a Figma file/, bad);
+  }
+
+  assert.equal(referenceIn('https://atonce.example.com/builder/acme/components'), 'acme');
+  assert.equal(referenceIn('https://atonce.example.com/'), null);
+  assert.equal(referenceIn('https://atonce.example.com/profile/organization'), null);
+
+  assert.deepEqual(linksIn(['--figma', 'a', '--atonce', 'x', '--figma', 'b']), { figma: ['a', 'b'], atonceLink: 'x' });
+  assert.throws(() => linksIn(['--figma']), /Usage/);
+  assert.throws(() => linksIn(['x', 'y']), /Usage/);
+
+  process.env.ATONCE_URL = 'https://atonce.example.com';
+  process.env.ATONCE_API_TOKEN = 'x';
+  const realFetch = globalThis.fetch;
+  const answers = async (...statuses) => {
+    globalThis.fetch = async () => Response.json({ upload_id: 'u', temp_storage_key: 'k', multipart_upload_id: 'm' }, { status: statuses.shift() });
+    return uploadProblem();
+  };
+  try {
+    assert.equal(await answers(200, 409, 422), null);
+    assert.match(await answers(403), /ds:create/);
+    assert.match(await answers(200, 400), /No team/);
+    assert.match(await answers(200, 409, 403), /assets:write/);
+    assert.match(await answers(500), /500/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  console.log('self-test passed');
+};
+
+const main = async () => {
+  const args = process.argv.slice(2);
+  if (args.includes('--self-test')) return selfTest();
+  await setup(process.cwd(), linksIn(args));
+};
+
+if (isMain(import.meta.url)) {
+  main().catch((error) => {
+    console.error(`\nNEXT STEP: ${explain(error)}`);
+    process.exit(1);
+  });
+}
