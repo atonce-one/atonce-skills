@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 // Uploads the design system in the current folder to Atonce: sources to the builder as one zip
-// sent straight to storage, the asset namespace folder to the asset manager. Paths in
+// sent straight to storage, asset-manager/<design system name>/ to the Asset Manager. Paths in
 // .atonceignore stay local.
 //
-//   node scripts/atonce-upload.mjs --check     verify .env and print what would be sent
-//   node scripts/atonce-upload.mjs             upload; fails if the design system exists
-//   node scripts/atonce-upload.mjs --replace   upload and replace an existing design system
-//   node scripts/atonce-upload.mjs --self-test run the ignore-matcher assertions
+//   node atonce-upload.mjs --check     verify .env and print what would be sent
+//   node atonce-upload.mjs             upload; fails if the design system exists
+//   node atonce-upload.mjs --replace   upload and replace an existing design system
+//   node atonce-upload.mjs --self-test run the ignore-matcher assertions
 
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
-import { atonceUrl, explain, isMain, kebabCase, loadEnv, namespaceOf } from './project.mjs';
+import { ASSET_MANAGER_DIR, atonceUrl, explain, isMain, kebabCase, loadEnv, namespaceOf } from './project.mjs';
 import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 
 const ASSET_BATCH_FILES = 32;
@@ -19,6 +19,8 @@ const ASSET_BATCH_BYTES = 8 * 1024 * 1024;
 const REQUIRED_ENV = ['ATONCE_URL', 'ATONCE_API_TOKEN'];
 // Never sent, whatever .atonceignore says.
 const ALWAYS_IGNORED = ['.git/', 'node_modules/', '.env', '.env.*', '.DS_Store'];
+// Never sent as sources: asset-manager/ goes to the Asset Manager, _reference/ is someone else's work.
+const NEVER_SOURCES = [`/${ASSET_MANAGER_DIR}/`, '/_reference/'];
 const MIME_TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif', '.mp4': 'video/mp4',
@@ -186,6 +188,7 @@ const uploadSources = async (root, dsName, files, replace) => {
 };
 
 const uploadAssets = async (root, dsName, files) => {
+  const assetsRoot = join(root, ASSET_MANAGER_DIR);
   let sent = 0;
   const failures = [];
   for (const batch of batches(files, ASSET_BATCH_FILES, ASSET_BATCH_BYTES)) {
@@ -201,7 +204,7 @@ const uploadAssets = async (root, dsName, files) => {
     });
     const form = new FormData();
     form.append('manifest', JSON.stringify({ entries }));
-    for (const file of batch) form.append('files', blob(root, file.rel), basename(file.rel));
+    for (const file of batch) form.append('files', blob(assetsRoot, file.rel), basename(file.rel));
     const params = new URLSearchParams({ design_system_name: dsName });
     const { results } = await post(`${atonceUrl()}/api/v1/assets/uploads/batch?${params}`, form);
     for (const result of results) {
@@ -218,20 +221,22 @@ const main = async () => {
   if (flags.has('--self-test')) return selfTest();
 
   const root = process.cwd();
+  if (!existsSync(join(root, 'components'))) throw new Error('No components/ folder here. Run from the project folder.');
   loadEnv(root, REQUIRED_ENV);
-  if (!existsSync(join(root, 'components'))) throw new Error('No components/ folder here. Run from the design system root.');
 
   const dsName = namespaceOf(root);
   const ignoreFile = join(root, '.atonceignore');
   const ignoreText = existsSync(ignoreFile) ? readFileSync(ignoreFile, 'utf8') : '';
-  const files = walk(root, ignoreMatcher(`${ALWAYS_IGNORED.join('\n')}\n${ignoreText}`));
-  const assets = files.filter((file) => file.rel.startsWith(`${dsName}/`));
-  const sources = files.filter((file) => !file.rel.startsWith(`${dsName}/`));
+  const sources = walk(root, ignoreMatcher([...ALWAYS_IGNORED, ...NEVER_SOURCES, ignoreText].join('\n')));
+  const assetsDir = `${ASSET_MANAGER_DIR}/${dsName}`;
+  const assets = existsSync(join(root, assetsDir))
+    ? walk(join(root, ASSET_MANAGER_DIR), ignoreMatcher(ALWAYS_IGNORED.join('\n')), dsName)
+    : [];
   const megabytes = (list) => (list.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024).toFixed(1);
 
   console.log(`design system: ${dsName} → ${atonceUrl()}`);
   console.log(`sources: ${sources.length} files, ${megabytes(sources)} MB`);
-  console.log(`assets:  ${assets.length} files, ${megabytes(assets)} MB (from ${dsName}/)`);
+  console.log(`assets:  ${assets.length} files, ${megabytes(assets)} MB (from ${assetsDir}/)`);
   if (flags.has('--check')) {
     const top = [...new Set(sources.map((file) => file.rel.split('/')[0]))];
     console.log(`top-level source entries: ${top.join(', ')}`);
