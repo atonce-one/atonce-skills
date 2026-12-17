@@ -117,17 +117,13 @@ The check lists such paths as "not checked". Replace them with the new system's 
 ## 4. Reference design system (optional)
 
 `_reference/base/` is always there. A reference is one more worked example: a finished design
-system of the user's own organization. Which one, first match wins:
+system of the user's own organization: the one behind the Atonce link from Inputs, or one the user
+names.
 
-1. the one the user names, by name or by a link to it in the product;
-2. `ATONCE_REFERENCE_DS` in `.env`;
-3. the answer to the question in Inputs.
+If the user gave only the address of Atonce, work from `_reference/base/` alone. Do not ask again.
 
-If that answer is only the address of Atonce, work from `_reference/base/` alone. Do not ask again.
-
-1. Run `node <skill>/scripts/atonce-download.mjs <name or link>`, or with no argument for
-   `ATONCE_REFERENCE_DS`. It writes the sources to `_reference/<name>/`. Rerun it to get the latest
-   version.
+1. Run `node <skill>/scripts/atonce-download.mjs <link or name>`. It writes the sources
+   to `_reference/<name>/`. Rerun it to get the latest version.
 2. If the message says that the link is to another Atonce, ask the user which one they mean.
    Otherwise, if the download is refused, the message says why (403: the key lacks `ds:read`; 404: there is no
    such design system on this Atonce, or the key's organization does not own it). Tell the user

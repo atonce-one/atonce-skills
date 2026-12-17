@@ -34,32 +34,30 @@ says so at the first step; ask your Atonce contact.
 
 ## Access
 
-The agent needs the values below. They live in a file named `.env` inside the project folder. That
+The agent needs two tokens. They live in a file named `.env` inside the project folder. That
 file stays on your computer: it is never committed and never uploaded. How to fill it in is described
 [below](#fill-in-the-env-file).
 
-| Variable | What it is |
+| Token | What it is |
 |---|---|
 | `FIGMA_ACCESS_TOKEN` | A Figma personal access token. Figma → Settings → Security → Personal access tokens. Read access to file content is enough. |
 | `ATONCE_API_TOKEN` | An Atonce organization API key. See below. |
-| `ATONCE_REFERENCE_DS` | A link to one of your design systems in Atonce, copied from the browser. Optional if you paste the link into the chat. |
 
-Both tokens are needed from the start: the Atonce key to download the starting project, the Figma
+Both are needed from the start: the Atonce key to download the starting project, the Figma
 token to read your materials. The upload at the end uses the same Atonce key.
 
 ### Fill in the `.env` file
 
-`.env` is a plain text file with one `NAME=value` line for each value. Filled in, it looks like this
+`.env` is a plain text file with one `NAME=value` line for each token. Filled in, it looks like this
 (the values here are made up):
 
 ```text
 FIGMA_ACCESS_TOKEN=figd_Ab12Cd34Ef56
 ATONCE_API_TOKEN=atn_Ab12Cd34Ef56
-ATONCE_REFERENCE_DS=https://atonce.example.com/builder/acme-mobile
 ```
 
-Paste each value right after its `=`. No spaces, no quotes, one value on a line. The agent adds one
-more line, `ATONCE_URL`, with the address it took from your link.
+Paste each value right after its `=`. No spaces, no quotes, one value on a line. The agent may add
+lines of its own; leave them as they are.
 
 **The easy way: let the agent open the file.**
 

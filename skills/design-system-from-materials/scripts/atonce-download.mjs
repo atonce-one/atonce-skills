@@ -7,7 +7,6 @@
 //                                             is saved in .env and not needed again
 //   node atonce-download.mjs <name or link>   download a design system into _reference/<name>/ as a
 //                                             worked example (replaces an earlier copy)
-//   node atonce-download.mjs                  the same for ATONCE_REFERENCE_DS from .env
 //   node atonce-download.mjs --self-test      run the assertions
 //
 // Sources only: assets (icons, images) live in the Asset Manager and are not in the archive.
@@ -255,12 +254,11 @@ const main = async () => {
   const args = process.argv.slice(2);
   if (args.includes('--self-test')) return selfTest();
   const root = process.cwd();
-  const given = args.find((arg) => !arg.startsWith('--'));
-  loadEnv(root, ['ATONCE_URL', 'ATONCE_API_TOKEN'], given);
-  const input = given || process.env.ATONCE_REFERENCE_DS;
+  const input = args.find((arg) => !arg.startsWith('--'));
+  loadEnv(root, ['ATONCE_URL', 'ATONCE_API_TOKEN'], input);
   checkSameAtonce(input);
   if (args.includes('--start')) return start(root);
-  if (!input) throw new Error('Give a design system name or link, or set ATONCE_REFERENCE_DS in .env.');
+  if (!input) throw new Error('Give a link to a design system, or its name.');
   await download(root, input);
 };
 
