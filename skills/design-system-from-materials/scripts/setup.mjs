@@ -9,10 +9,15 @@
 // It changes nothing on Figma or Atonce: see uploadProblem and assetsProblem for how the upload is tried.
 
 import assert from 'node:assert/strict';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { STARTER_TEMPLATE, nameFrom } from './atonce-download.mjs';
 import { FIGMA_TOKEN_STEPS, apiKeySteps, atonceUrl, checkSameAtonce, explain, isLink, isMain, loadEnv, namespaceOf } from './project.mjs';
 
 const DESIGN_SYSTEMS = '/api/v1/design-systems';
+// A refused key tempts the agent to quote it back, which puts it in the chat a second time.
+const NO_ECHO = 'In your reply call it "the key" and never repeat its value, not even a part of it.';
+const DOWNLOAD = join(dirname(fileURLToPath(import.meta.url)), 'atonce-download.mjs');
 const UPLOADS = '/api/v1/design-systems/uploads';
 const ASK_FIGMA = `Ask the user for the Figma links: the design system (one or more libraries) and the screens to build from it. In Figma: open the file, press "Share", then "Copy link".`;
 const ASK_ATONCE = `Ask the user for a link to a design system they already have in Atonce: open it there and copy the address from the browser. Explain why: it is read as an example of how a finished one is built, nothing in it changes, and it shows where their Atonce is. If they have none, the address they open Atonce at is enough. The design system has to belong to their own organization.`;
@@ -43,9 +48,9 @@ const checkFigma = async (link) => {
   const reason = await response.text();
   if (response.status === 429) throw new Error('Figma asks to slow down. Wait a minute and run this again.');
   if (/invalid token|token expired/i.test(reason)) {
-    throw new Error(`Figma does not accept FIGMA_ACCESS_TOKEN: it is mistyped, revoked or expired. The user needs to copy it again or create a new one.\n\n${FIGMA_TOKEN_STEPS}`);
+    throw new Error(`Figma does not accept FIGMA_ACCESS_TOKEN: it is mistyped, revoked or expired. The user needs to copy it again or create a new one. ${NO_ECHO}\n\n${FIGMA_TOKEN_STEPS}`);
   }
-  if (/scope/i.test(reason)) throw new Error(`FIGMA_ACCESS_TOKEN lacks the scope file_content:read. The user needs a new token.\n\n${FIGMA_TOKEN_STEPS}`);
+  if (/scope/i.test(reason)) throw new Error(`FIGMA_ACCESS_TOKEN lacks the scope file_content:read. The user needs a new token. ${NO_ECHO}\n\n${FIGMA_TOKEN_STEPS}`);
   throw new Error(`Figma does not open ${link} for this token (${response.status}). Ask the user to open the link in the browser with the Figma account the token was created in. If it does not open, the link is wrong or the owner of the file has to share it with that account.`);
 };
 
@@ -61,8 +66,8 @@ const statusOf = async (path) => {
 // The key can download the starter template the project starts from and, when there is one, the reference.
 export const checkRead = async (reference) => {
   const starter = await statusOf(STARTER_TEMPLATE);
-  if (starter === 401) throw new Error(`ATONCE_API_TOKEN is wrong, revoked or expired. The user needs a new key.\n\n${apiKeySteps()}`);
-  if (starter === 403) throw new Error(`The key lacks the scope ds:read, and the scopes of a key cannot be changed. The user needs a new key.\n\n${apiKeySteps()}`);
+  if (starter === 401) throw new Error(`ATONCE_API_TOKEN is wrong, revoked or expired. The user needs a new key. ${NO_ECHO}\n\n${apiKeySteps()}`);
+  if (starter === 403) throw new Error(`The key lacks the scope ds:read, and the scopes of a key cannot be changed. The user needs a new key. ${NO_ECHO}\n\n${apiKeySteps()}`);
   if (starter === 404) {
     throw new Error(`${atonceUrl()} does not hand out the starter template a new project starts from: its version is too old for this skill. Nothing the user can change fixes it. Tell them to ask their Atonce contact to update it, and stop here.`);
   }
@@ -101,6 +106,20 @@ export const assetsProblem = async () => {
   return assets.status === 422 ? null : `Atonce answered ${assets.status} when asked to take assets.`;
 };
 
+// What to run once the setup is complete, printed in full so that no step depends on the agent
+// remembering that a reference was given.
+export const nextCommands = (reference) =>
+  [
+    'Now run these from the project folder, in this order:',
+    `  node "${DOWNLOAD}" --start`,
+    reference ? `  node "${DOWNLOAD}" "${reference}"` : null,
+    reference
+      ? `The second command downloads the reference design system "${reference}" into _reference/. Do not skip it.`
+      : 'The user gave no reference design system: do not download one and do not ask for one.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
 const linksIn = (args) => {
   const links = { '--figma': [], '--atonce': [] };
   for (let at = 0; at < args.length; at += 2) {
@@ -138,7 +157,6 @@ const setup = async (root, { figma, atonceLink }) => {
   if (!problem && !assets) {
     console.log('ok: the Atonce key can upload the design system and its assets');
     console.log('\nSetup is complete.');
-    return;
   }
   if (problem) {
     console.log(`\nSetup is complete, except that the upload at the end would be refused: ${problem}`);
@@ -148,7 +166,8 @@ const setup = async (root, { figma, atonceLink }) => {
     console.log(`\nSetup is complete, except that this key cannot upload assets (icons, images, fonts): ${assets}`);
     console.log('Tell the user now and offer two ways: replace the key, now or before the upload, or upload the design system without its assets at the end.');
   }
-  console.log(`\n${apiKeySteps()}`);
+  if (problem || assets) console.log(`\n${apiKeySteps()}`);
+  console.log(`\n${nextCommands(reference)}`);
 };
 
 const selfTest = async () => {
@@ -165,6 +184,10 @@ const selfTest = async () => {
   assert.equal(referenceIn('https://atonce.example.com/builder/acme/components'), 'acme');
   assert.equal(referenceIn('https://atonce.example.com/'), null);
   assert.equal(referenceIn('https://atonce.example.com/profile/organization'), null);
+
+  assert.match(nextCommands('acme'), /atonce-download\.mjs" --start\n.*atonce-download\.mjs" "acme"\n.*_reference/);
+  assert.equal(nextCommands(null).split('atonce-download.mjs').length, 2);
+  assert.match(nextCommands(null), /no reference/);
 
   assert.deepEqual(linksIn(['--figma', 'a', '--atonce', 'x', '--figma', 'b']), { figma: ['a', 'b'], atonceLink: 'x' });
   assert.throws(() => linksIn(['--figma']), /Usage/);

@@ -40,6 +40,8 @@ How to talk during the setup:
   buttons, fields and scopes exactly as printed, because that is what the user sees on the screen.
   Never send the user to a README or a file in this skill.
 - When something is refused, say in plain words what is wrong and what to do, then ask again.
+- Never repeat a key in a message, not even a part of it and not even a refused one. Say "the
+  Figma key" or "the Atonce key".
 
 The steps:
 
@@ -57,7 +59,10 @@ The steps:
    key first, or start building and replace it before the upload. If it says that the key cannot
    upload assets, there is a third way: upload the design system without its assets at the end.
    Remember the answer for section 6.
-5. Finish with a short summary: the design system name, the Figma files, the reference, and what
+5. When the setup is complete, the script prints the commands to run next, in order. With a
+   reference there are two: the project start (section 2) and the reference download (section 4).
+   Run each of them where its section says, and run both.
+6. Finish with a short summary: the design system name, the Figma files, the reference, and what
    happens next. Then start section 2 without waiting for another answer.
 
 The two keys live in `<project>/.env`, which stays on the user's computer and is never uploaded. The
@@ -67,7 +72,7 @@ script creates it.
   that the key then stays in the chat history. If they would rather not, open the file for them
   (`open -e .env` on macOS, `notepad .env` on Windows) and say: paste the key right after its `=`,
   with no spaces and no quotes, save, and tell me when it is done.
-- Never print a key back, never put one in any other file, a commit, or a command line. To use one
+- Never put a key in any other file, a commit, or a command line. To use one
   in a command, load `.env` into the shell (`set -a; . ./.env; set +a`) and pass the variable, for
   example `-H "X-Figma-Token: $FIGMA_ACCESS_TOKEN"`.
 - Do not ask for `ATONCE_URL` or a team id. The script takes the address from the Atonce link, and
@@ -81,10 +86,11 @@ from the published styles and from the values on the foundation pages' nodes. Do
 
 ## 2. Start the project from Atonce
 
-The starting project comes from Atonce, not from this skill: the starter template of a new design system.
-It holds no components, screens or rules of any existing design system.
+The starting project comes from Atonce, not from this skill: the starter template of a new design
+system. It holds no components, screens or rules of any existing design system.
 
-1. Run `node <skill>/scripts/atonce-download.mjs --start`. It writes into the project folder:
+1. Run `node <skill>/scripts/atonce-download.mjs --start`, the first command the setup printed. It
+   writes into the project folder:
    - the starter files: `ds.json`, `tailwind.css`, `styles.css`, `styles/theme.css` with neutral
      placeholder tokens, `themes.json`, `resolutions.json`, and in `components/` the inspector
      vocabulary `types.ts`, `icon-types.ts`, `Icon.tsx` and `Showcase.tsx`;
@@ -92,13 +98,15 @@ It holds no components, screens or rules of any existing design system.
    - `.atonceignore`, the list of paths that stay local and are never uploaded.
 
    If it is refused, the message says why. 403: the key lacks `ds:read`. "does not hand out the
-   starter template yet": this Atonce is too old for the skill; tell the user to ask their Atonce contact.
-   It refuses to write into a folder that already holds a project.
+   starter template yet": this Atonce is too old for the skill; tell the user to ask their Atonce
+   contact. It refuses to write into a folder that already holds a project.
 2. Run `npm install`, then `node <skill>/scripts/check.mjs`. It must pass with no edits.
 3. Run `npm run dev` in the background and tell the user the address it prints. The storybook
    shows components, screens, assets and tokens, so you and the user can look at every step
    locally. Stop it when you finish.
-4. Build from the user's materials (section 5). Replace the placeholder tokens in
+4. If the setup named a reference, download it now, as section 4 says. If it named none, skip
+   section 4.
+5. Build from the user's materials (section 5). Replace the placeholder tokens in
    `styles/theme.css` with the new system's own, and the tone and size names in
    `components/icon-types.ts` and `Icon.tsx` with its scale. `Icon.tsx` and `Showcase.tsx` are
    worked examples of the contract in workflow section 13: keep `Icon`, and delete `Showcase` once
@@ -123,14 +131,16 @@ Say so in the project's own `AGENTS.md`. The check lists a path outside `asset-m
 
 ## 4. Reference design system (optional)
 
-A reference is a worked example: a finished design system of the user's own organization, the one
-behind the Atonce link from the setup or one the user names.
+A reference is a worked example: a finished design system of the user's own organization. There is
+one when the Atonce link from the setup was a link to a design system: the setup then prints
+`the reference is "<name>"` and, at the end, the command that downloads it.
 
-If the user gave only the address of Atonce, work without a reference: the workflow and the two
-starter components are enough. Do not ask again.
+If the setup printed `there is no reference`, work without one: the workflow and the two starter
+components are enough. Do not ask for one.
 
-1. Run `node <skill>/scripts/atonce-download.mjs <link or name>`. It writes the sources
-   to `_reference/<name>/`. Rerun it to get the latest version.
+1. Run the second command the setup printed: `node <skill>/scripts/atonce-download.mjs "<name>"`.
+   The user's link works in place of the name. It writes the sources to `_reference/<name>/`.
+   Rerun it to get the latest version.
 2. If the message says that the link is to another Atonce, ask the user which one they mean.
    Otherwise, if the download is refused, the message says why (403: the key lacks `ds:read`; 404:
    there is no such design system on this Atonce, or the key's organization does not own it). Tell
