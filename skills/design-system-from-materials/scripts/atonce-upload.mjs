@@ -3,10 +3,13 @@
 // sent straight to storage, asset-manager/<design system name>/ to the Asset Manager. Paths in
 // .atonceignore stay local.
 //
-//   node atonce-upload.mjs --check     verify .env and print what would be sent
-//   node atonce-upload.mjs             upload; fails if the design system exists
-//   node atonce-upload.mjs --replace   upload and replace an existing design system
-//   node atonce-upload.mjs --self-test run the ignore-matcher assertions
+//   node atonce-upload.mjs --check      verify .env and print what would be sent
+//   node atonce-upload.mjs --assets     upload the sources and the assets
+//   node atonce-upload.mjs --no-assets  upload the sources only; the assets stay on this computer
+//   node atonce-upload.mjs --self-test  run the assertions
+//
+// Add --replace to replace a design system that exists; without it such an upload fails. When the
+// project has assets, one of --assets and --no-assets is required: the user decides, not the script.
 
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -86,6 +89,16 @@ export const zipOf = (entries) => {
   return Buffer.concat([...locals, directoryBytes, end]);
 };
 
+// Whether to send the assets: the user's answer, passed as a flag. Without assets there is nothing to decide.
+export const assetsChoice = (flags, count) => {
+  if (flags.has('--assets') && flags.has('--no-assets')) throw new Error('Give one of --assets and --no-assets, not both.');
+  if (!count || flags.has('--no-assets')) return false;
+  if (flags.has('--assets')) return true;
+  throw new Error(
+    `This project has ${count} asset files (icons, images, fonts). Ask the user whether to upload them to the Asset Manager too, then run this again with --assets or --no-assets. Without them the design system is uploaded, and what uses them shows empty on Atonce until they are there.`,
+  );
+};
+
 const selfTest = () => {
   const data = Buffer.from('export const Card = () => null;\n'.repeat(20));
   const zip = zipOf([{ name: 'components/Card.tsx', data }, { name: 'ünï/ç.txt', data: Buffer.alloc(0) }]);
@@ -106,6 +119,12 @@ const selfTest = () => {
   assert(!ignored('x/docs/draft/a.md'));
   assert.equal(kebabCase('MyBrand-mobile'), 'my-brand-mobile');
   assert.equal(kebabCase('Acme Design System'), 'acme-design-system');
+  assert.equal(assetsChoice(new Set(['--assets']), 3), true);
+  assert.equal(assetsChoice(new Set(['--no-assets', '--replace']), 3), false);
+  assert.equal(assetsChoice(new Set(), 0), false);
+  assert.equal(assetsChoice(new Set(['--assets']), 0), false);
+  assert.throws(() => assetsChoice(new Set(['--replace']), 3), /3 asset files[^]*Ask the user/);
+  assert.throws(() => assetsChoice(new Set(['--assets', '--no-assets']), 3), /not both/);
   console.log('self-test passed');
 };
 
@@ -240,12 +259,22 @@ const main = async () => {
   if (flags.has('--check')) {
     const top = [...new Set(sources.map((file) => file.rel.split('/')[0]))];
     console.log(`top-level source entries: ${top.join(', ')}`);
+    if (assets.length) console.log('the assets are sent only with --assets; with --no-assets they stay on this computer');
     return;
   }
 
+  const withAssets = assetsChoice(flags, assets.length);
   const storedName = await uploadSources(root, dsName, sources, flags.has('--replace'));
-  if (assets.length) await uploadAssets(root, storedName, assets);
-  console.log(`done: ${dsName} uploaded. Open it at ${atonceUrl()}/builder/${encodeURIComponent(storedName)}`);
+  const address = `${atonceUrl()}/builder/${encodeURIComponent(storedName)}`;
+  if (!withAssets) {
+    const kept = assets.length ? ` Its ${assets.length} asset files were not sent: they stay in ${assetsDir}/.` : '';
+    console.log(`done: ${dsName} uploaded.${kept} Open it at ${address}`);
+    return;
+  }
+  await uploadAssets(root, storedName, assets).catch((error) => {
+    throw new Error(`The design system is uploaded and is at ${address}, but its assets are not all there. To send them again, fix the cause and rerun with --replace --assets.\n${explain(error)}`);
+  });
+  console.log(`done: ${dsName} uploaded with ${assets.length} asset files. Open it at ${address}`);
 };
 
 if (isMain(import.meta.url)) {

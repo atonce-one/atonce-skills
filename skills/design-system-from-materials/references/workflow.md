@@ -7,11 +7,11 @@ Atonce platform. The input is design system materials and examples of product sc
 a finished local project, a platform package, a storybook for review, a set of components and the
 ported screens.
 
-The starter project, downloaded from Atonce, sets the platform contract: React, TypeScript, Tailwind,
-tokens, theme/appearance, inspector types, Variants, labels, component structure and a local
-storybook. Its `AGENTS.md` and `rules/` describe that contract and take precedence over this document
-wherever the two differ on how a component file looks. The new system uses the same mechanisms but
-gets its own visual language, tokens, components and product sections from the provided materials.
+The scaffold, downloaded from Atonce, sets the platform mechanisms: React, TypeScript, Tailwind,
+tokens, theme/appearance, inspector types and a local storybook, with two components as worked
+examples. It holds nothing of any existing design system. Section 13 of this document is the
+contract for how a component file looks. The new system uses the same mechanisms but gets its own
+visual language, tokens, components and product sections from the provided materials.
 
 The process is optimized for these goals:
 
@@ -77,7 +77,7 @@ Order of sources when making a decision:
 1. The current design system materials.
 2. A repeated pattern in component sets and usage examples.
 3. The example product screens.
-4. The platform and engineering rules of the starter project.
+4. The platform and engineering rules of this document and the scaffold.
 5. The smallest public API, without extra variants and exceptions.
 
 When sources disagree:
@@ -269,12 +269,15 @@ Parallel work does not replace sequential integration.
 
 Before porting the catalogue, the given folder holds:
 
-- the starter project from Atonce: `ds.json` with the mode `tailwind-named`, `styles/theme.css`,
-  `styles/source.css`, `tailwind.css`, the root `styles.css`, the vocabulary of inspector types
-  (`components/types.ts`) and the local storybook;
-- `AGENTS.md` and `rules/`, rewritten for the new system: keep what they say about the platform
-  contract, replace what describes the starter's own tokens, fonts and components;
-- `themes.json` and `resolutions.json`, when the system has several themes or fixed viewports;
+- the scaffold from Atonce: `ds.json` with the mode `tailwind-named`, `styles/theme.css` with
+  placeholder tokens, `tailwind.css`, the root `styles.css`, `themes.json`, `resolutions.json`, the
+  vocabulary of inspector types (`components/types.ts`), the starter `Icon` and `Showcase`
+  components, and the local storybook;
+- `AGENTS.md` and `rules/`, which you write for the new system. The agents that later generate
+  screens with it on Atonce read them, so they say how to write a component and a screen here: the
+  contract of section 13, the system's tokens and fonts, its components and sections, and its asset
+  paths. `AGENTS.md` is short and points to the files in `rules/`, one topic per file;
+- `themes.json` and `resolutions.json` edited to the themes and viewports the system supports;
 - the asset namespace;
 - one set of build, typecheck and check commands.
 
@@ -419,7 +422,7 @@ migration plan, so the user can open the storybook and look at the result in the
 
 ## 11. Local storybook
 
-The local storybook that Atonce adds to the starter project (`dev/`, `npm run dev`) works in the
+The local storybook that comes with the scaffold (`dev/`, `npm run dev`) works in the
 project root. Do not edit it. What it gives you:
 
 ### Components
@@ -464,7 +467,7 @@ The platform package includes:
 - other files that the platform imports or reads directly.
 
 Files and folders that must not be uploaded to the platform are listed in `.atonceignore` at the
-project root, in gitignore style. The starter project already lists:
+project root, in gitignore style. The started project already lists:
 
 - `dev/` and the other files of the local storybook;
 - `dist/` and `node_modules/`;
@@ -480,9 +483,63 @@ that no local dependency gets into the platform package.
 
 ## 13. Component contracts
 
+### File shape
+
+Components live in `components/`, screens are `.tsx` files in the project root. The starter
+`components/Icon.tsx` and `components/Showcase.tsx` are worked examples of everything below.
+
+```tsx
+/**
+ * A short label that marks a state.
+ *
+ * @labels core, status
+ */
+import type { ComponentPreview, ComponentVariants, PropMeta, Text } from './types';
+
+type BadgeProps = { caption: Text; tone?: 'action' | 'danger' };
+
+const TONE_CLASS: Record<'action' | 'danger', string> = {
+    action: 'bg-bg-action-light text-text-action',
+    danger: 'bg-bg-danger-light text-text-danger',
+};
+
+const Badge = (props: BadgeProps) => (
+    <span className={['rounded-sm px-2 text-caption', TONE_CLASS[props.tone ?? 'action']].join(' ')}>
+        {props.caption}
+    </span>
+);
+
+export const meta = { caption: { label: 'Text' } } satisfies PropMeta<BadgeProps>;
+
+export const variants = [
+    { name: 'Action', element: <Badge caption="New" /> },
+    { name: 'Danger', element: <Badge caption="Error" tone="danger" /> },
+] satisfies ComponentVariants;
+
+export const Preview = (() => (
+    <div className="flex gap-2 p-6">
+        <Badge caption="New" />
+        <Badge caption="Error" tone="danger" />
+    </div>
+)) satisfies ComponentPreview;
+
+export { Badge };
+```
+
+- Named exports only, and no `import React`: JSX is automatic.
+- The component is exported under the name of its file. A screen is the default export of its
+  file, or the export named after the file.
+- Metadata is exported as `meta`, the starting configurations as `variants`, the preview as
+  `Preview`, each with `satisfies` so that a renamed prop stops the file from compiling. Type
+  exports are allowed; runtime helpers stay private.
+- Style variants are lookup objects, not conditionals in JSX.
+- `tailwind.css` is compiled by Atonce from the complete class names in a screen and the
+  components it imports. A class name assembled at run time is not seen: list it with
+  `@source inline()`. Filesystem `@source` globs, `@plugin` and `@config` are not supported.
+
 ### Inspector vocabulary
 
-Use the vocabulary from the starter project (`components/types.ts`):
+Use the vocabulary from the scaffold (`components/types.ts`):
 
 | Type | Control |
 |---|---|
@@ -594,7 +651,7 @@ The local check verifies, in order:
 The check does not cover the rest of the contract. Also check, yourself:
 
 - the shape of component files and exports, the `Section` contracts, and the inspector vocabulary
-  and metadata, against the starter's `AGENTS.md`;
+  and metadata, against section 13;
 
 - themes × appearance;
 - the supported viewport sizes;

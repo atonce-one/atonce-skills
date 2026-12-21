@@ -2,7 +2,8 @@
 
 Builds a design system from Figma libraries and example screens in a folder on your computer, checks
 it, and uploads it to Atonce when you agree. The starting project comes from Atonce: the agent
-downloads the template every Atonce design system is created from, together with a local storybook.
+downloads the scaffold of a new design system, which is a handful of starter files and a local
+storybook, with nothing of any existing design system in it.
 
 ## How to start
 
@@ -51,7 +52,7 @@ The key needs these scopes:
 |---|---|---|
 | `ds:read` | Downloads the starting project, and a reference design system if you use one. | Any organization admin |
 | `ds:create` | Creates the design system from the project files, or replaces one the organization already owns. | The Atonce team |
-| `assets:write` | Uploads the icons, images and fonts to the Asset Manager. | Any organization admin |
+| `assets:write` | Uploads the icons, images and fonts to the Asset Manager. Not needed if you upload the design system without its assets. | Any organization admin |
 
 `ds:create` is granted only by the Atonce team, so ask your Atonce contact to create the key for
 your organization. Whoever creates the key does this:
@@ -71,14 +72,20 @@ A key can be revoked on the same page when the work is done.
 | Answer | Meaning |
 |---|---|
 | 401 | The key is wrong, revoked or expired. |
-| 403 | The key lacks `ds:create` or `assets:write`. |
+| 403 | The key lacks `ds:create` or `assets:write`. Without `assets:write` the design system can still be uploaded without its assets. |
 | 400 | The organization has several teams and the key names none. Ask for a key created with the team that will own the design system. |
 | 413 | The sources are over the size limit. Add what should stay local to `.atonceignore`. |
 
 If a download is refused: 401 means the key is wrong and 403 means it lacks `ds:read`. For a
 reference, 404 means there is no design system with that name on your Atonce or the key's
-organization does not own it. For the starting project, 404 means this Atonce does not hand its
-template to API keys yet.
+organization does not own it. For the starting project, 404 means this Atonce is too old to hand
+out the scaffold.
+
+### Assets at the upload
+
+Before it uploads, the agent asks whether to send the assets (icons, images, fonts) to the Asset
+Manager too. You can upload the design system without them: the files stay in `asset-manager/` on
+your computer, and on Atonce what uses them shows empty until they are in the Asset Manager.
 
 ## What is in this folder
 
@@ -86,12 +93,12 @@ template to API keys yet.
 - `scripts/` — the tools the agent runs from the project folder. They need only Node.js.
   - `setup.mjs` — checks before the work starts that the links open and the keys have every right the
     job needs, and says what to ask for next. It changes nothing on Figma or Atonce.
-  - `atonce-download.mjs` — starts the project from the Atonce template and its storybook, and
-    downloads a reference design system into `_reference/`.
+  - `atonce-download.mjs` — starts the project from the scaffold Atonce hands out, and downloads a
+    reference design system into `_reference/`.
   - `check.mjs` — checks the project before upload: every asset a source refers to exists, asset
     files are safe, every component has a description and labels, variants are literal, and the
     project type-checks and builds.
-  - `atonce-upload.mjs` — uploads the sources and the assets.
+  - `atonce-upload.mjs` — uploads the sources and, if you say so, the assets.
 
 There is no project template in this skill. What a new project starts with is decided by Atonce.
 
@@ -99,9 +106,9 @@ There is no project template in this skill. What a new project starts with is de
 
 | Path | What it is | Uploaded |
 |---|---|---|
-| `components/`, root `.tsx` screens, `styles/`, `styles.css`, `tailwind.css`, `ds.json`, `AGENTS.md`, `rules/` | The design system. | Yes, to the builder |
-| `asset-manager/<name>/` | Its icons, images and fonts. | Yes, to the Asset Manager |
+| `components/`, root `.tsx` screens, `styles/`, `styles.css`, `tailwind.css`, `ds.json`, `themes.json`, `resolutions.json`, `AGENTS.md`, `rules/` | The design system. | Yes, to the builder |
+| `asset-manager/<name>/` | Its icons, images and fonts. | To the Asset Manager, if you say so |
 | `dev/`, `package.json`, `tsconfig.json`, `vite.config.ts` | The local storybook from Atonce. | No |
-| `_reference/` | The Atonce template and any reference design system, to read. | No |
+| `_reference/` | A reference design system, if you gave one, to read. | No |
 | `.env` | Your tokens. | No |
 | `.atonceignore` | The list of paths that are never uploaded. | Yes |

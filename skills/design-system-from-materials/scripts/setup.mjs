@@ -6,13 +6,13 @@
 //   node setup.mjs [--figma <link>]... [--atonce <link>]
 //   node setup.mjs --self-test
 //
-// It changes nothing on Figma or Atonce: see uploadProblem for how the upload is tried.
+// It changes nothing on Figma or Atonce: see uploadProblem and assetsProblem for how the upload is tried.
 
 import assert from 'node:assert/strict';
 import { nameFrom } from './atonce-download.mjs';
 import { FIGMA_TOKEN_STEPS, apiKeySteps, atonceUrl, checkSameAtonce, explain, isLink, isMain, loadEnv, namespaceOf } from './project.mjs';
 
-const TEMPLATE = 'base';
+const DESIGN_SYSTEMS = '/api/v1/design-systems';
 const UPLOADS = '/api/v1/design-systems/uploads';
 const ASK_FIGMA = `Ask the user for the Figma links: the design system (one or more libraries) and the screens to build from it. In Figma: open the file, press "Share", then "Copy link".`;
 const ASK_ATONCE = `Ask the user for a link to a design system they already have in Atonce: open it there and copy the address from the browser. Explain why: it is read as an example of how a finished one is built, nothing in it changes, and it shows where their Atonce is. If they have none, the address they open Atonce at is enough. The design system has to belong to their own organization.`;
@@ -52,23 +52,34 @@ const checkFigma = async (link) => {
 const atonce = (path, init = {}) =>
   fetch(`${atonceUrl()}${path}`, { ...init, headers: { Authorization: `Bearer ${process.env.ATONCE_API_TOKEN}`, ...init.headers } });
 
-const checkRead = async (reference) => {
-  const response = await atonce(`/api/v1/design-systems/${encodeURIComponent(reference ?? TEMPLATE)}/download`);
+const statusOf = async (path) => {
+  const response = await atonce(`${DESIGN_SYSTEMS}/${path}`);
   await response.body?.cancel();
-  if (response.status === 401) throw new Error(`ATONCE_API_TOKEN is wrong, revoked or expired. The user needs a new key.\n\n${apiKeySteps()}`);
-  if (response.status === 403) throw new Error(`The key lacks the scope ds:read, and the scopes of a key cannot be changed. The user needs a new key.\n\n${apiKeySteps()}`);
-  if (response.status === 404 && reference) {
+  return response.status;
+};
+
+// The key can download the scaffold the project starts from and, when there is one, the reference.
+export const checkRead = async (reference) => {
+  const scaffold = await statusOf('scaffold');
+  if (scaffold === 401) throw new Error(`ATONCE_API_TOKEN is wrong, revoked or expired. The user needs a new key.\n\n${apiKeySteps()}`);
+  if (scaffold === 403) throw new Error(`The key lacks the scope ds:read, and the scopes of a key cannot be changed. The user needs a new key.\n\n${apiKeySteps()}`);
+  if (scaffold === 404) {
+    throw new Error(`${atonceUrl()} does not hand out the scaffold a new project starts from: its version is too old for this skill. Nothing the user can change fixes it. Tell them to ask their Atonce contact to update it, and stop here.`);
+  }
+  if (scaffold !== 200) throw new Error(`Atonce answered ${scaffold}. Run this again in a minute.`);
+  if (!reference) return;
+  const status = await statusOf(`${encodeURIComponent(reference)}/download`);
+  if (status === 404) {
     throw new Error(`The organization of this key has no design system "${reference}". Either the link is to a design system of another organization, or the key was created in another one. Ask the user which of the two to replace.`);
   }
-  // Without a reference only the scope is checked here; atonce-download.mjs --start reports a missing template.
-  if (!response.ok && response.status !== 404) throw new Error(`Atonce answered ${response.status}. Run this again in a minute.`);
+  if (status !== 200) throw new Error(`Atonce answered ${status}. Run this again in a minute.`);
 };
 
 const postJson = (path, body) => atonce(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-// What would make the upload fail at the end, or null. Atonce checks the scope, then the team, then
-// the files, so finishing an upload that was sent no files gets through the first two and is thrown
-// away with 409. For assets, an empty list gets past the scope and is refused with 422.
+// What would make the upload of the design system fail at the end, or null. Atonce checks the
+// scope, then the team, then the files, so finishing an upload that was sent no files gets through
+// the first two and is thrown away with 409.
 export const uploadProblem = async () => {
   const start = await postJson(UPLOADS, { filename: 'setup-check.zip', size_bytes: 1 });
   if (start.status === 403) return 'The key lacks the scope ds:create.';
@@ -76,7 +87,12 @@ export const uploadProblem = async () => {
   const { upload_id: id, temp_storage_key, multipart_upload_id } = await start.json();
   const finish = await postJson(`${UPLOADS}/${id}/complete`, { temp_storage_key, multipart_upload_id, size_bytes: 1 });
   if (finish.status === 400) return 'The organization has several teams and the key was created with "No team".';
-  if (finish.status !== 409) return `Atonce answered ${finish.status} when asked to finish an upload.`;
+  return finish.status === 409 ? null : `Atonce answered ${finish.status} when asked to finish an upload.`;
+};
+
+// What would make the upload of the assets fail, or null. An empty list gets past the scope and is
+// refused with 422.
+export const assetsProblem = async () => {
   const form = new FormData();
   form.append('manifest', JSON.stringify({ entries: [] }));
   form.append('files', new Blob(['x']), 'setup-check.txt');
@@ -109,22 +125,30 @@ const setup = async (root, { figma, atonceLink }) => {
   loadEnv(root, ['ATONCE_URL'], atonceLink);
   checkSameAtonce(atonceLink);
   const reference = referenceIn(atonceLink);
-  console.log(`ok: Atonce is at ${atonceUrl()}, the reference is ${reference ?? 'the Atonce template'}`);
+  console.log(`ok: Atonce is at ${atonceUrl()}, ${reference ? `the reference is "${reference}"` : 'there is no reference'}`);
 
   loadEnv(root, ['FIGMA_ACCESS_TOKEN']);
   for (const link of figma) console.log(`ok: can read "${await checkFigma(link)}" in Figma`);
 
   loadEnv(root, ['ATONCE_API_TOKEN']);
   await checkRead(reference);
-  console.log(`ok: the Atonce key can download${reference ? ` "${reference}"` : ''}`);
+  console.log(`ok: the Atonce key can download the scaffold${reference ? ` and "${reference}"` : ''}`);
   const problem = await uploadProblem();
-  if (!problem) {
-    console.log('ok: the Atonce key can upload');
+  const assets = await assetsProblem();
+  if (!problem && !assets) {
+    console.log('ok: the Atonce key can upload the design system and its assets');
     console.log('\nSetup is complete.');
     return;
   }
-  console.log(`\nSetup is complete, except that the upload at the end would be refused: ${problem}`);
-  console.log(`Tell the user now and offer two ways: replace the key first, or start building and replace it before the upload.\n\n${apiKeySteps()}`);
+  if (problem) {
+    console.log(`\nSetup is complete, except that the upload at the end would be refused: ${problem}`);
+    console.log('Tell the user now and offer two ways: replace the key first, or start building and replace it before the upload.');
+  }
+  if (assets) {
+    console.log(`\nSetup is complete, except that this key cannot upload assets (icons, images, fonts): ${assets}`);
+    console.log('Tell the user now and offer two ways: replace the key, now or before the upload, or upload the design system without its assets at the end.');
+  }
+  console.log(`\n${apiKeySteps()}`);
 };
 
 const selfTest = async () => {
@@ -149,16 +173,23 @@ const selfTest = async () => {
   process.env.ATONCE_URL = 'https://atonce.example.com';
   process.env.ATONCE_API_TOKEN = 'x';
   const realFetch = globalThis.fetch;
-  const answers = async (...statuses) => {
+  const answers = async (ask, ...statuses) => {
     globalThis.fetch = async () => Response.json({ upload_id: 'u', temp_storage_key: 'k', multipart_upload_id: 'm' }, { status: statuses.shift() });
-    return uploadProblem();
+    return ask();
   };
   try {
-    assert.equal(await answers(200, 409, 422), null);
-    assert.match(await answers(403), /ds:create/);
-    assert.match(await answers(200, 400), /No team/);
-    assert.match(await answers(200, 409, 403), /assets:write/);
-    assert.match(await answers(500), /500/);
+    assert.equal(await answers(uploadProblem, 200, 409), null);
+    assert.match(await answers(uploadProblem, 403), /ds:create/);
+    assert.match(await answers(uploadProblem, 200, 400), /No team/);
+    assert.match(await answers(uploadProblem, 500), /500/);
+    assert.equal(await answers(assetsProblem, 422), null);
+    assert.match(await answers(assetsProblem, 403), /assets:write/);
+    assert.equal(await answers(() => checkRead(null), 200), undefined);
+    assert.equal(await answers(() => checkRead('acme'), 200, 200), undefined);
+    await assert.rejects(answers(() => checkRead(null), 401), /wrong, revoked or expired/);
+    await assert.rejects(answers(() => checkRead(null), 403), /ds:read/);
+    await assert.rejects(answers(() => checkRead('acme'), 404), /too old for this skill/);
+    await assert.rejects(answers(() => checkRead('acme'), 200, 404), /no design system "acme"/);
   } finally {
     globalThis.fetch = realFetch;
   }
