@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Checks the design system in the current folder before it is uploaded. Atonce's own template
-// passes every rule here, so a failure is a real defect and never a matter of taste.
+// Checks the design system in the current folder before it is uploaded. The starter template Atonce
+// hands out passes every rule here, so a failure is a real defect and never a matter of taste.
 //
 //   node check.mjs             the rules below, then the project's `npm run typecheck` and `npm run build`
 //   node check.mjs --self-test run the assertions

@@ -1,6 +1,6 @@
 ---
 name: design-system-from-materials
-description: "Build a new Atonce design system from Figma libraries and screens in a project folder, starting from the project Atonce hands out, then upload it. Use when given a project folder and Figma links and asked to create or port a design system."
+description: "Build a new Atonce design system from Figma libraries and screens in a project folder, starting from the starter template Atonce hands out, then upload it. Use when given a project folder and Figma links and asked to create or port a design system."
 ---
 
 # Design system from materials
@@ -11,17 +11,15 @@ import, check it, and upload it when the user agrees.
 The user is usually not an engineer. Talk to them in the language they write in, in plain words.
 Never ask them to run commands you can run yourself.
 
-Two documents govern the work:
+`references/workflow.md` governs the work: the process (how to read the sources, plan, build in
+waves and finish) and the platform contract (how a component file, its props, `meta`, `variants`
+and `Preview` look). Read it once, in full, after the setup (section 1) and before you start to
+build.
 
-- `references/workflow.md` is the process: how to read the sources, plan, build in waves and
-  finish. Read it once, in full, after the setup (section 1) and before you start to build.
-- The project's `AGENTS.md` and `rules/`, which arrive with the starting project from Atonce, are
-  the platform contract: how a component file, its props, `meta`, `variants` and `Preview` look.
-  Where the two differ on that, the project's `AGENTS.md` wins.
-
-This file adds what both leave open: the setup with the user, the starting project, assets, the
-reference and the upload. All questions come first, in the setup. After it, work without stopping for
-questions, as the workflow says, until the one at the end: whether to upload.
+This file adds what it leaves open: the setup with the user, the starting project, assets, the
+reference and the upload. All questions come first, in the setup. After it, work without stopping
+for questions, as the workflow says, until the two at the end: whether to upload, and whether to
+upload the assets too.
 
 `<skill>` below is the folder this file is in. Run every command from the project folder.
 
@@ -42,6 +40,8 @@ How to talk during the setup:
   buttons, fields and scopes exactly as printed, because that is what the user sees on the screen.
   Never send the user to a README or a file in this skill.
 - When something is refused, say in plain words what is wrong and what to do, then ask again.
+- Never repeat a key in a message, not even a part of it and not even a refused one. Say "the
+  Figma key" or "the Atonce key".
 
 The steps:
 
@@ -56,8 +56,13 @@ The steps:
    give. Exit code 1 with `NEXT STEP` is normal here, not a failure. Do the step with the user, then
    run the script again with every link given so far. Repeat until it prints `Setup is complete`.
 4. If it says that the upload would be refused, tell the user now and let them choose: replace the
-   key first, or start building and replace it before the upload.
-5. Finish with a short summary: the design system name, the Figma files, the reference, and what
+   key first, or start building and replace it before the upload. If it says that the key cannot
+   upload assets, there is a third way: upload the design system without its assets at the end.
+   Remember the answer for section 6.
+5. When the setup is complete, the script prints the commands to run next, in order. With a
+   reference there are two: the project start (section 2) and the reference download (section 4).
+   Run each of them where its section says, and run both.
+6. Finish with a short summary: the design system name, the Figma files, the reference, and what
    happens next. Then start section 2 without waiting for another answer.
 
 The two keys live in `<project>/.env`, which stays on the user's computer and is never uploaded. The
@@ -67,7 +72,7 @@ script creates it.
   that the key then stays in the chat history. If they would rather not, open the file for them
   (`open -e .env` on macOS, `notepad .env` on Windows) and say: paste the key right after its `=`,
   with no spaces and no quotes, save, and tell me when it is done.
-- Never print a key back, never put one in any other file, a commit, or a command line. To use one
+- Never put a key in any other file, a commit, or a command line. To use one
   in a command, load `.env` into the shell (`set -a; . ./.env; set +a`) and pass the variable, for
   example `-H "X-Figma-Token: $FIGMA_ACCESS_TOKEN"`.
 - Do not ask for `ATONCE_URL` or a team id. The script takes the address from the Atonce link, and
@@ -81,29 +86,32 @@ from the published styles and from the values on the foundation pages' nodes. Do
 
 ## 2. Start the project from Atonce
 
-The starting project comes from Atonce, not from this skill: the template every Atonce design
-system is created from, with a local storybook.
+The starting project comes from Atonce, not from this skill: the starter template of a new design
+system. It holds no components, screens or rules of any existing design system.
 
-1. Run `node <skill>/scripts/atonce-download.mjs --start`. It writes into the project folder:
-   - the contract files of the template: `AGENTS.md`, `rules/`, `components/types.ts`, `ds.json`,
-     `styles.css`, `tailwind.css`, `styles/`;
+1. Run `node <skill>/scripts/atonce-download.mjs --start`, the first command the setup printed. It
+   writes into the project folder:
+   - the starter files: `ds.json`, `tailwind.css`, `styles.css`, `styles/theme.css` with neutral
+     placeholder tokens, `themes.json`, `resolutions.json`, and in `components/` the inspector
+     vocabulary `types.ts`, `icon-types.ts`, `Icon.tsx` and `Showcase.tsx`;
    - the local storybook: `dev/`, `package.json`, `tsconfig.json`, `vite.config.ts`;
-   - `.atonceignore`, the list of paths that stay local and are never uploaded;
-   - `_reference/base/`, the whole template with its components and screens, to read as a worked
-     example of the contract.
+   - `.atonceignore`, the list of paths that stay local and are never uploaded.
 
-   If it is refused, the message says why. 403: the key lacks `ds:read`. "does not give its
-   template to API keys yet": this Atonce is too old for the skill or its template is empty;
-   tell the user to ask their Atonce contact. It refuses to write into a folder that already holds a project.
+   If it is refused, the message says why. 403: the key lacks `ds:read`. "does not hand out the
+   starter template yet": this Atonce is too old for the skill; tell the user to ask their Atonce
+   contact. It refuses to write into a folder that already holds a project.
 2. Run `npm install`, then `node <skill>/scripts/check.mjs`. It must pass with no edits.
 3. Run `npm run dev` in the background and tell the user the address it prints. The storybook
    shows components, screens, assets and tokens, so you and the user can look at every step
    locally. Stop it when you finish.
-4. Read the project's `AGENTS.md` and the `rules/` files it lists. Then build from the user's
-   materials (section 5). Replace the template's tokens in `styles/theme.css` and its font faces
-   in `styles.css` with the new system's own. Rewrite `AGENTS.md` and `rules/` for the new system:
-   keep what they say about the platform contract, replace what describes the template's own
-   tokens, fonts and components. Write components, screens and assets fresh.
+4. If the setup named a reference, download it now, as section 4 says. If it named none, skip
+   section 4.
+5. Build from the user's materials (section 5). Replace the placeholder tokens in
+   `styles/theme.css` with the new system's own, and the tone and size names in
+   `components/icon-types.ts` and `Icon.tsx` with its scale. `Icon.tsx` and `Showcase.tsx` are
+   worked examples of the contract in workflow section 13: keep `Icon`, and delete `Showcase` once
+   the system has components of its own. Write `AGENTS.md` and `rules/` for the new system, as
+   workflow section 8.1 says: nothing arrives with the starter template.
 
 Do not edit `dev/`, `package.json`, `tsconfig.json` or `vite.config.ts`: they belong to Atonce. Do
 not edit the check to make it pass. A failing check names what to fix.
@@ -118,23 +126,21 @@ organised as workflow sections 4 and 8.4 describe.
   `./acme-mobile/icons/outline/file.svg`.
 - In a stylesheet, refer to it as `/asset-manager/<name>/<path>`.
 
-This is the one place where this skill departs from the template's `AGENTS.md`, which keeps assets
-under `files/`. Say so in the project's own `AGENTS.md` when you rewrite it.
-
-The template's `styles.css` loads fonts from `/asset-manager/fonts/`, a folder of the template.
-The check lists such paths as "not checked". Replace them with the new system's fonts under
-`asset-manager/<name>/`.
+Say so in the project's own `AGENTS.md`. The check lists a path outside `asset-manager/<name>/` as
+"not checked": such a file is not uploaded with the design system, so move it inside.
 
 ## 4. Reference design system (optional)
 
-`_reference/base/` is always there. A reference is one more worked example: a finished design
-system of the user's own organization: the one behind the Atonce link from the setup, or one the
-user names.
+A reference is a worked example: a finished design system of the user's own organization. There is
+one when the Atonce link from the setup was a link to a design system: the setup then prints
+`the reference is "<name>"` and, at the end, the command that downloads it.
 
-If the user gave only the address of Atonce, work from `_reference/base/` alone. Do not ask again.
+If the setup printed `there is no reference`, work without one: the workflow and the two starter
+components are enough. Do not ask for one.
 
-1. Run `node <skill>/scripts/atonce-download.mjs <link or name>`. It writes the sources
-   to `_reference/<name>/`. Rerun it to get the latest version.
+1. Run the second command the setup printed: `node <skill>/scripts/atonce-download.mjs "<name>"`.
+   The user's link works in place of the name. It writes the sources to `_reference/<name>/`.
+   Rerun it to get the latest version.
 2. If the message says that the link is to another Atonce, ask the user which one they mean.
    Otherwise, if the download is refused, the message says why (403: the key lacks `ds:read`; 404:
    there is no such design system on this Atonce, or the key's organization does not own it). Tell
@@ -159,19 +165,34 @@ platform.
 ## 6. Finish and upload
 
 1. Run `node <skill>/scripts/check.mjs`. It must pass.
-2. If the setup said that the upload would be refused, run `setup.mjs` again with the same links and
-   get the new key from the user first. Then run `node <skill>/scripts/atonce-upload.mjs --check`.
-   It prints the file counts and the top-level entries that would be sent. Nothing local-only may be
-   in that list; if something is, add it to `.atonceignore` and rerun. `.atonceignore` itself is
-   sent on purpose.
+2. If the setup said that the upload would be refused, or the user chose to replace a key that
+   cannot upload assets, run `setup.mjs` again with the same links and get the new key from the
+   user first. Then run `node <skill>/scripts/atonce-upload.mjs --check`. It prints how many source
+   files and how many asset files there are, and the top-level entries that would be sent. Nothing
+   local-only may be in that list; if something is, add it to `.atonceignore` and rerun.
+   `.atonceignore` itself is sent on purpose.
 3. Give the final report from workflow section 18, then ask exactly:
    **"Done. Upload to Atonce?"** (in the user's language), naming the target, which is `ATONCE_URL`
    in `.env`.
-4. Only after a yes, run `node <skill>/scripts/atonce-upload.mjs`. It uploads the sources to the
-   builder and `asset-manager/<name>/` to the Asset Manager.
+4. After a yes, if the project has assets, ask about them as a question of its own and wait for the
+   answer. Never decide it for the user. Say how many asset files there are (icons, images, fonts)
+   and give the two ways:
+   - upload them to the Asset Manager together with the design system;
+   - upload the design system without them. The files stay in `asset-manager/<name>/` on the
+     user's computer, and on Atonce every icon, image and font that comes from them shows empty
+     until they are in the Asset Manager.
+
+   If the key cannot upload assets, say that the first way needs a new key.
+5. Run `node <skill>/scripts/atonce-upload.mjs --assets` or `node <skill>/scripts/atonce-upload.mjs
+   --no-assets`, as the user answered. It uploads the sources to the builder and, with `--assets`,
+   `asset-manager/<name>/` to the Asset Manager. When the project has assets it refuses to run
+   without one of the two flags. A project with no assets needs neither flag.
    - If it says the design system already exists, ask the user whether to replace it. Replacing
-     deletes what is there. Only after a yes, rerun with `--replace`.
+     deletes what is there. Only after a yes, rerun with `--replace` added.
    - If it fails with 401 or 403, the token is wrong or lacks `ds:create` / `assets:write`. With
      400 the organization has several teams and the key names none: the user needs a key created
      with the team that will own the design system. Say so and ask for the right key.
-5. Report what was uploaded and the address to open it at, which the script prints.
+   - If it says that the design system is uploaded but its assets are not, tell the user both
+     facts and the reason it printed. Once the cause is fixed, rerun with `--replace --assets`.
+6. Report what was uploaded, whether the assets went with it, and the address to open it at, which
+   the script prints.
