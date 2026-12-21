@@ -1,6 +1,6 @@
 ---
 name: design-system-from-materials
-description: "Build a new Atonce design system from Figma libraries and screens in a project folder, starting from the scaffold Atonce hands out, then upload it. Use when given a project folder and Figma links and asked to create or port a design system."
+description: "Build a new Atonce design system from Figma libraries and screens in a project folder, starting from the starter template Atonce hands out, then upload it. Use when given a project folder and Figma links and asked to create or port a design system."
 ---
 
 # Design system from materials
@@ -81,7 +81,7 @@ from the published styles and from the values on the foundation pages' nodes. Do
 
 ## 2. Start the project from Atonce
 
-The starting project comes from Atonce, not from this skill: the scaffold of a new design system.
+The starting project comes from Atonce, not from this skill: the starter template of a new design system.
 It holds no components, screens or rules of any existing design system.
 
 1. Run `node <skill>/scripts/atonce-download.mjs --start`. It writes into the project folder:
@@ -92,7 +92,7 @@ It holds no components, screens or rules of any existing design system.
    - `.atonceignore`, the list of paths that stay local and are never uploaded.
 
    If it is refused, the message says why. 403: the key lacks `ds:read`. "does not hand out the
-   scaffold yet": this Atonce is too old for the skill; tell the user to ask their Atonce contact.
+   starter template yet": this Atonce is too old for the skill; tell the user to ask their Atonce contact.
    It refuses to write into a folder that already holds a project.
 2. Run `npm install`, then `node <skill>/scripts/check.mjs`. It must pass with no edits.
 3. Run `npm run dev` in the background and tell the user the address it prints. The storybook
@@ -103,7 +103,7 @@ It holds no components, screens or rules of any existing design system.
    `components/icon-types.ts` and `Icon.tsx` with its scale. `Icon.tsx` and `Showcase.tsx` are
    worked examples of the contract in workflow section 13: keep `Icon`, and delete `Showcase` once
    the system has components of its own. Write `AGENTS.md` and `rules/` for the new system, as
-   workflow section 8.1 says: nothing arrives with the scaffold.
+   workflow section 8.1 says: nothing arrives with the starter template.
 
 Do not edit `dev/`, `package.json`, `tsconfig.json` or `vite.config.ts`: they belong to Atonce. Do
 not edit the check to make it pass. A failing check names what to fix.

@@ -7,8 +7,8 @@ Atonce platform. The input is design system materials and examples of product sc
 a finished local project, a platform package, a storybook for review, a set of components and the
 ported screens.
 
-The scaffold, downloaded from Atonce, sets the platform mechanisms: React, TypeScript, Tailwind,
-tokens, theme/appearance, inspector types and a local storybook, with two components as worked
+The starter template, downloaded from Atonce, sets the platform mechanisms: React, TypeScript,
+Tailwind, tokens, theme/appearance, inspector types and a local storybook, with two components as worked
 examples. It holds nothing of any existing design system. Section 13 of this document is the
 contract for how a component file looks. The new system uses the same mechanisms but gets its own
 visual language, tokens, components and product sections from the provided materials.
@@ -77,7 +77,7 @@ Order of sources when making a decision:
 1. The current design system materials.
 2. A repeated pattern in component sets and usage examples.
 3. The example product screens.
-4. The platform and engineering rules of this document and the scaffold.
+4. The platform and engineering rules of this document and the starter template.
 5. The smallest public API, without extra variants and exceptions.
 
 When sources disagree:
@@ -269,7 +269,7 @@ Parallel work does not replace sequential integration.
 
 Before porting the catalogue, the given folder holds:
 
-- the scaffold from Atonce: `ds.json` with the mode `tailwind-named`, `styles/theme.css` with
+- the starter template from Atonce: `ds.json` with the mode `tailwind-named`, `styles/theme.css` with
   placeholder tokens, `tailwind.css`, the root `styles.css`, `themes.json`, `resolutions.json`, the
   vocabulary of inspector types (`components/types.ts`), the starter `Icon` and `Showcase`
   components, and the local storybook;
@@ -424,7 +424,7 @@ migration plan, so the user can open the storybook and look at the result in the
 
 ## 11. Local storybook
 
-The local storybook that comes with the scaffold (`dev/`, `npm run dev`) works in the
+The local storybook that comes with the starter template (`dev/`, `npm run dev`) works in the
 project root. Do not edit it. What it gives you:
 
 ### Components
@@ -541,7 +541,7 @@ export { Badge };
 
 ### Inspector vocabulary
 
-Use the vocabulary from the scaffold (`components/types.ts`):
+Use the vocabulary from the starter template (`components/types.ts`):
 
 | Type | Control |
 |---|---|

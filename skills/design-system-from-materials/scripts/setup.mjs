@@ -9,7 +9,7 @@
 // It changes nothing on Figma or Atonce: see uploadProblem and assetsProblem for how the upload is tried.
 
 import assert from 'node:assert/strict';
-import { nameFrom } from './atonce-download.mjs';
+import { STARTER_TEMPLATE, nameFrom } from './atonce-download.mjs';
 import { FIGMA_TOKEN_STEPS, apiKeySteps, atonceUrl, checkSameAtonce, explain, isLink, isMain, loadEnv, namespaceOf } from './project.mjs';
 
 const DESIGN_SYSTEMS = '/api/v1/design-systems';
@@ -58,15 +58,15 @@ const statusOf = async (path) => {
   return response.status;
 };
 
-// The key can download the scaffold the project starts from and, when there is one, the reference.
+// The key can download the starter template the project starts from and, when there is one, the reference.
 export const checkRead = async (reference) => {
-  const scaffold = await statusOf('scaffold');
-  if (scaffold === 401) throw new Error(`ATONCE_API_TOKEN is wrong, revoked or expired. The user needs a new key.\n\n${apiKeySteps()}`);
-  if (scaffold === 403) throw new Error(`The key lacks the scope ds:read, and the scopes of a key cannot be changed. The user needs a new key.\n\n${apiKeySteps()}`);
-  if (scaffold === 404) {
-    throw new Error(`${atonceUrl()} does not hand out the scaffold a new project starts from: its version is too old for this skill. Nothing the user can change fixes it. Tell them to ask their Atonce contact to update it, and stop here.`);
+  const starter = await statusOf(STARTER_TEMPLATE);
+  if (starter === 401) throw new Error(`ATONCE_API_TOKEN is wrong, revoked or expired. The user needs a new key.\n\n${apiKeySteps()}`);
+  if (starter === 403) throw new Error(`The key lacks the scope ds:read, and the scopes of a key cannot be changed. The user needs a new key.\n\n${apiKeySteps()}`);
+  if (starter === 404) {
+    throw new Error(`${atonceUrl()} does not hand out the starter template a new project starts from: its version is too old for this skill. Nothing the user can change fixes it. Tell them to ask their Atonce contact to update it, and stop here.`);
   }
-  if (scaffold !== 200) throw new Error(`Atonce answered ${scaffold}. Run this again in a minute.`);
+  if (starter !== 200) throw new Error(`Atonce answered ${starter}. Run this again in a minute.`);
   if (!reference) return;
   const status = await statusOf(`${encodeURIComponent(reference)}/download`);
   if (status === 404) {
@@ -132,7 +132,7 @@ const setup = async (root, { figma, atonceLink }) => {
 
   loadEnv(root, ['ATONCE_API_TOKEN']);
   await checkRead(reference);
-  console.log(`ok: the Atonce key can download the scaffold${reference ? ` and "${reference}"` : ''}`);
+  console.log(`ok: the Atonce key can download the starter template${reference ? ` and "${reference}"` : ''}`);
   const problem = await uploadProblem();
   const assets = await assetsProblem();
   if (!problem && !assets) {

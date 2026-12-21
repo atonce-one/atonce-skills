@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Gets design system files from Atonce into the current folder, the project folder.
 //
-//   node atonce-download.mjs --start <link>   start the project: the scaffold Atonce hands out, which
-//                                             is the starter files of a new design system and a local
-//                                             storybook, and nothing of any existing design system.
+//   node atonce-download.mjs --start <link>   start the project: the starter template Atonce hands out
+//                                             with its local storybook, which holds nothing of any
+//                                             existing design system.
 //                                             The link, to any page of Atonce, gives its address; it
 //                                             is saved in .env and not needed again
 //   node atonce-download.mjs <name or link>   download a design system into _reference/<name>/ as a
@@ -22,18 +22,19 @@ import { ASSET_MANAGER_DIR, atonceUrl, checkSameAtonce, explain, isLink, isMain,
 
 const REFERENCE_DIR = '_reference';
 const DESIGN_SYSTEMS = '/api/v1/design-systems';
-const SCAFFOLD = 'scaffold';
+export const STARTER_TEMPLATE = 'templates/starter';
+const WITH_STORYBOOK = '?storybook=true';
 const IGNORE_FILE = '.atonceignore';
 // What this skill keeps in the project folder and Atonce must never store.
 const LOCAL_ONLY = ['/_reference/', `/${ASSET_MANAGER_DIR}/`, '/docs/', '/memos/', '.env', '.env.*', '.git/', '.gitignore', '.DS_Store'];
 const GITIGNORE = ['node_modules/', 'dist/', '.env', '.env.*', '_reference/', '.DS_Store'];
-const SCAFFOLD_HINTS = {
+const STARTER_HINTS = {
   401: 'The key in ATONCE_API_TOKEN is wrong, revoked or expired.',
   403: 'The key lacks the ds:read scope. An organization admin can create a key with ds:read on the /profile/organization page of Atonce.',
-  404: 'This Atonce does not hand out the scaffold yet: its version is too old for this skill. Tell your Atonce contact.',
+  404: 'This Atonce does not hand out the starter template yet: its version is too old for this skill. Tell your Atonce contact.',
 };
 const HINTS = {
-  ...SCAFFOLD_HINTS,
+  ...STARTER_HINTS,
   404: 'There is no design system with that name, or the key\'s organization may not read it.',
 };
 
@@ -106,11 +107,11 @@ export const safeEntries = (entries, target) => {
   });
 };
 
-// The scaffold as the project starts with it: its .atonceignore, which keeps the storybook out of
+// The starter template as the project starts with it: its .atonceignore, which keeps the storybook out of
 // an upload, also gets the paths this skill keeps local.
 export const projectOf = (files) => {
   const ignoreText = files.find((file) => file.rel === IGNORE_FILE)?.data.toString('utf8');
-  if (!ignoreText) throw new Error(`The scaffold from Atonce has no ${IGNORE_FILE}, so its storybook would be uploaded with the design system. Tell your Atonce contact.`);
+  if (!ignoreText) throw new Error(`The starter template from Atonce has no ${IGNORE_FILE}, so its storybook would be uploaded with the design system. Tell your Atonce contact.`);
   const present = new Set(ignoreText.split('\n').map((line) => line.trim()));
   const ignore = [ignoreText.trimEnd(), ...LOCAL_ONLY.filter((rule) => !present.has(rule))].join('\n');
   return [...files.filter((file) => file.rel !== IGNORE_FILE), { rel: IGNORE_FILE, data: Buffer.from(`${ignore}\n`) }];
@@ -155,14 +156,14 @@ const download = async (root, input) => {
 };
 
 const start = async (root) => {
-  const project = projectOf(safeEntries(await archive(SCAFFOLD, 'the scaffold', SCAFFOLD_HINTS), root));
+  const project = projectOf(safeEntries(await archive(`${STARTER_TEMPLATE}${WITH_STORYBOOK}`, 'the starter template', STARTER_HINTS), root));
   const taken = project.filter((file) => existsSync(join(root, file.rel))).map((file) => file.rel);
   if (taken.length) {
     throw new Error(`This folder already holds a project (${taken.slice(0, 5).join(', ')}${taken.length > 5 ? ', …' : ''}). Start in a folder without these files.`);
   }
   write(root, project);
   if (!existsSync(join(root, '.gitignore'))) writeFileSync(join(root, '.gitignore'), `${GITIGNORE.join('\n')}\n`);
-  console.log(`started: ${project.length} files from Atonce, the starter files of a new design system and its local storybook.`);
+  console.log(`started: ${project.length} files from Atonce, the starter template of a new design system and its local storybook.`);
   console.log('next: npm install, then npm run dev');
 };
 

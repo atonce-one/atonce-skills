@@ -2,7 +2,7 @@
 
 Builds a design system from Figma libraries and example screens in a folder on your computer, checks
 it, and uploads it to Atonce when you agree. The starting project comes from Atonce: the agent
-downloads the scaffold of a new design system, which is a handful of starter files and a local
+downloads the starter template of a new design system, which is a handful of files and a local
 storybook, with nothing of any existing design system in it.
 
 ## How to start
@@ -79,7 +79,7 @@ A key can be revoked on the same page when the work is done.
 If a download is refused: 401 means the key is wrong and 403 means it lacks `ds:read`. For a
 reference, 404 means there is no design system with that name on your Atonce or the key's
 organization does not own it. For the starting project, 404 means this Atonce is too old to hand
-out the scaffold.
+out the starter template.
 
 ### Assets at the upload
 
@@ -93,7 +93,7 @@ your computer, and on Atonce what uses them shows empty until they are in the As
 - `scripts/` — the tools the agent runs from the project folder. They need only Node.js.
   - `setup.mjs` — checks before the work starts that the links open and the keys have every right the
     job needs, and says what to ask for next. It changes nothing on Figma or Atonce.
-  - `atonce-download.mjs` — starts the project from the scaffold Atonce hands out, and downloads a
+  - `atonce-download.mjs` — starts the project from the starter template Atonce hands out, and downloads a
     reference design system into `_reference/`.
   - `check.mjs` — checks the project before upload: every asset a source refers to exists, asset
     files are safe, every component has a description and labels, variants are literal, and the
