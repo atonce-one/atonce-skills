@@ -109,9 +109,10 @@ export const safeEntries = (entries, target) => {
 // The scaffold as the project starts with it: its .atonceignore, which keeps the storybook out of
 // an upload, also gets the paths this skill keeps local.
 export const projectOf = (files) => {
-  const ignoreText = files.find((file) => file.rel === IGNORE_FILE)?.data.toString('utf8') ?? '';
+  const ignoreText = files.find((file) => file.rel === IGNORE_FILE)?.data.toString('utf8');
+  if (!ignoreText) throw new Error(`The scaffold from Atonce has no ${IGNORE_FILE}, so its storybook would be uploaded with the design system. Tell your Atonce contact.`);
   const present = new Set(ignoreText.split('\n').map((line) => line.trim()));
-  const ignore = [ignoreText.trimEnd(), ...LOCAL_ONLY.filter((rule) => !present.has(rule))].filter(Boolean).join('\n');
+  const ignore = [ignoreText.trimEnd(), ...LOCAL_ONLY.filter((rule) => !present.has(rule))].join('\n');
   return [...files.filter((file) => file.rel !== IGNORE_FILE), { rel: IGNORE_FILE, data: Buffer.from(`${ignore}\n`) }];
 };
 
@@ -220,7 +221,7 @@ const selfTest = () => {
   const project = projectOf([file('.atonceignore', '/dev/\n.env\n'), file('components/types.ts'), file('dev/app.tsx')]);
   assert.deepEqual(project.map((entry) => entry.rel), ['components/types.ts', 'dev/app.tsx', '.atonceignore']);
   assert.equal(project.at(-1).data.toString(), `/dev/\n.env\n${LOCAL_ONLY.filter((rule) => rule !== '.env').join('\n')}\n`);
-  assert.equal(projectOf([file('ds.json')]).at(-1).data.toString(), `${LOCAL_ONLY.join('\n')}\n`);
+  assert.throws(() => projectOf([file('ds.json')]), /has no \.atonceignore/);
   console.log('self-test passed');
 };
 

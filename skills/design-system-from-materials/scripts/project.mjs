@@ -58,7 +58,7 @@ export const apiKeySteps = () => `How to create ATONCE_API_TOKEN, one key for th
 3. Tick the scopes ds:read, ds:create and assets:write.
 4. If a "Team" field appears, choose the team that will own the design system. Do not leave "No team" when there are several teams: the upload would be refused.
 5. Press "Create" and copy the key at once. It starts with atn_ and is shown only once.
-If ds:create is not in the list, only the Atonce team can grant it: ask your Atonce contact to create the key with these steps. A key with only ds:read is enough to start the project; the upload needs all three.`;
+If ds:create is not in the list, only the Atonce team can grant it: ask your Atonce contact to create the key with these steps. A key with only ds:read is enough to start the project. The upload needs ds:create, and assets:write to send the assets too.`;
 
 // Loads <root>/.env, creating it with the empty names when it is missing, and fails with a plain
 // message when a required value is empty. Nobody fills in ATONCE_URL by hand: when it is missing

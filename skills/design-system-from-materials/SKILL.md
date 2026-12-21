@@ -176,7 +176,7 @@ platform.
 5. Run `node <skill>/scripts/atonce-upload.mjs --assets` or `node <skill>/scripts/atonce-upload.mjs
    --no-assets`, as the user answered. It uploads the sources to the builder and, with `--assets`,
    `asset-manager/<name>/` to the Asset Manager. When the project has assets it refuses to run
-   without one of the two flags.
+   without one of the two flags. A project with no assets needs neither flag.
    - If it says the design system already exists, ask the user whether to replace it. Replacing
      deletes what is there. Only after a yes, rerun with `--replace` added.
    - If it fails with 401 or 403, the token is wrong or lacks `ds:create` / `assets:write`. With

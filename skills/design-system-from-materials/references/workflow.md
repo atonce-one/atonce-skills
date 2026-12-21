@@ -277,7 +277,9 @@ Before porting the catalogue, the given folder holds:
   screens with it on Atonce read them, so they say how to write a component and a screen here: the
   contract of section 13, the system's tokens and fonts, its components and sections, and its asset
   paths. `AGENTS.md` is short and points to the files in `rules/`, one topic per file;
-- `themes.json` and `resolutions.json` edited to the themes and viewports the system supports;
+- `themes.json` and `resolutions.json` edited to the themes and viewports the system supports. A
+  viewport names its `appearance` as `iphone`, `android` or `desktop`; the page then carries
+  `data-appearance` with the value `ios`, `android` or `desktop`;
 - the asset namespace;
 - one set of build, typecheck and check commands.
 
@@ -526,9 +528,9 @@ export const Preview = (() => (
 export { Badge };
 ```
 
-- Named exports only, and no `import React`: JSX is automatic.
-- The component is exported under the name of its file. A screen is the default export of its
-  file, or the export named after the file.
+- No `import React`: JSX is automatic.
+- A component file has named exports only, and exports the component under the name of the file.
+  A screen file exports the screen as its default export or under the name of the file.
 - Metadata is exported as `meta`, the starting configurations as `variants`, the preview as
   `Preview`, each with `satisfies` so that a renamed prop stops the file from compiling. Type
   exports are allowed; runtime helpers stay private.

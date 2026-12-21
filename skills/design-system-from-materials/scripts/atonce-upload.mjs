@@ -267,7 +267,8 @@ const main = async () => {
   const storedName = await uploadSources(root, dsName, sources, flags.has('--replace'));
   const address = `${atonceUrl()}/builder/${encodeURIComponent(storedName)}`;
   if (!withAssets) {
-    const kept = assets.length ? ` Its ${assets.length} asset files were not sent: they stay in ${assetsDir}/.` : '';
+    const none = flags.has('--assets') ? ` No asset files were found in ${assetsDir}/, so none were sent.` : '';
+    const kept = assets.length ? ` Its ${assets.length} asset files were not sent: they stay in ${assetsDir}/.` : none;
     console.log(`done: ${dsName} uploaded.${kept} Open it at ${address}`);
     return;
   }
