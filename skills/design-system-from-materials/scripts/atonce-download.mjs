@@ -214,6 +214,13 @@ const selfTest = () => {
     assert.throws(() => loadEnv(root, ['ATONCE_API_TOKEN'], link), /atonce\.example\.com\/profile\/organization[^]*ds:read, ds:create and assets:write[^]*"Team"/);
     rmSync(root, { recursive: true });
   }
+  const folder = mkdtempSync(join(tmpdir(), 'atonce-'));
+  writeFileSync(join(folder, '.env'), 'FIGMA_ACCESS_TOKEN=from-the-file\n');
+  process.env.FIGMA_ACCESS_TOKEN = 'stale-from-the-shell';
+  loadEnv(folder, ['FIGMA_ACCESS_TOKEN']);
+  assert.equal(process.env.FIGMA_ACCESS_TOKEN, 'from-the-file');
+  rmSync(folder, { recursive: true });
+
   checkSameAtonce(link);
   checkSameAtonce('acme');
   assert.throws(() => checkSameAtonce('https://other.example.com/builder/acme'), /same Atonce/);
