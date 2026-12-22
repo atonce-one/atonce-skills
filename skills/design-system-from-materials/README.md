@@ -37,6 +37,12 @@ computer: it is never committed and never uploaded. You can paste the keys into 
 agent to open the file so that they do not pass through the chat. Keys are passwords: do not send the
 file to anyone, and revoke a key that got out.
 
+If you already have the keys, say so. The agent can take them from a file you name, where they are
+saved as `FIGMA_ACCESS_TOKEN=...` and `ATONCE_API_TOKEN=...`, and it copies the ones that work into
+the project's `.env`. If the keys are already in the agent's environment, it tells you that it found
+them and asks before it uses them. A key in the project's `.env` is used instead of one in the
+environment.
+
 The Figma token needs to read file content, nothing else.
 
 ### The Atonce API token
