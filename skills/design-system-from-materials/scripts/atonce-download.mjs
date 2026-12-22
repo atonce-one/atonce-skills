@@ -233,7 +233,7 @@ const selfTest = () => {
   assert.deepEqual(found({ shell: {} }), [['env-figma', PROJECT_ENV], [undefined, undefined], [undefined, undefined]]);
   writeFileSync(keysFile, 'export FIGMA_ACCESS_TOKEN="file-figma"\nATONCE_URL=https://file.example.com\nOTHER=1\n');
   const inFile = `the file ${keysFile}`;
-  assert.deepEqual(found({ keysFile, shell }), [['file-figma', inFile], ['shell-atonce', SHELL], ['https://shell.example.com', SHELL]]);
+  assert.deepEqual(found({ keysFile, shell }), [['file-figma', inFile], ['shell-atonce', SHELL], ['https://file.example.com', inFile]]);
   assert.deepEqual(found({ keysFile: join(root, '.env'), shell: {} })[0], ['env-figma', PROJECT_ENV]);
   assert.throws(
     () => loadEnv(root, ['ATONCE_API_TOKEN'], undefined, { keysFile, shell: { ATONCE_URL: shell.ATONCE_URL } }),

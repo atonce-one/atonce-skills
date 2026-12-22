@@ -49,7 +49,7 @@ const saveInEnv = (path, name, value) => {
   writeFileSync(path, named.test(text) ? text.replace(named, () => line) : `${text.trimEnd()}\n${line}\n`);
 };
 
-const KEYS = ['FIGMA_ACCESS_TOKEN', 'ATONCE_API_TOKEN'];
+const NAMES = ['FIGMA_ACCESS_TOKEN', 'ATONCE_API_TOKEN', 'ATONCE_URL'];
 export const PROJECT_ENV = "the project's .env";
 export const SHELL = 'the shell environment';
 // What the shell had when the script started: loadEnv puts the values it chooses into process.env.
@@ -85,24 +85,24 @@ export const apiKeySteps = () => `How to create ATONCE_API_TOKEN, one key for th
 If ds:create is not in the list, only the Atonce team can grant it: ask your Atonce contact to create the key with these steps. A key with only ds:read is enough to start the project. The upload needs ds:create, and assets:write to send the assets too.`;
 
 // Finds the two keys and ATONCE_URL and puts them into process.env, then fails with a plain message
-// when a required one has no value. The first place that has a value wins: the file the user named
-// for the keys, then <root>/.env, then the shell. Node's own loadEnvFile lets the shell win, so a
-// stale exported key silently replaced a good one in .env. Creates .env with the empty names when it
-// is missing. Nobody fills in ATONCE_URL by hand: it is taken from `input`, if that is a link, and
-// saved in the file.
+// when a required one has no value. The first place that has a value wins: the file the user
+// named, then <root>/.env, then the shell. Node's own loadEnvFile lets the shell win, so a stale
+// exported key silently replaced a good one in .env. Creates .env with the empty names when it is
+// missing. Nobody fills in ATONCE_URL by hand: a link in `input` gives it and it is saved in .env,
+// unless .env has it already.
 export const loadEnv = (root, required, input, { keysFile, shell = SHELL_VALUES } = {}) => {
   const path = join(root, '.env');
   if (!existsSync(path)) writeFileSync(path, ENV_TEMPLATE, { flag: 'wx' });
   const places = [[PROJECT_ENV, valuesIn(path)], [SHELL, shell]];
   const named = keysFile && resolve(keysFile) !== path ? keysIn(keysFile) : null;
-  if (named) places.unshift([`the file ${keysFile}`, Object.fromEntries(KEYS.map((name) => [name, named[name]]))]);
-  for (const name of [...KEYS, 'ATONCE_URL']) {
+  if (named) places.unshift([`the file ${keysFile}`, named]);
+  for (const name of NAMES) {
     const [source, values] = places.find(([, values]) => values[name]) ?? [];
     if (source) process.env[name] = values[name];
     else delete process.env[name];
     sources[name] = source;
   }
-  // A link given now beats an address exported in the shell, which may be of another Atonce.
+  // A link given now beats an address from the shell or from the named file, which may be of another Atonce.
   if (isLink(input) && sources.ATONCE_URL !== PROJECT_ENV) {
     process.env.ATONCE_URL = originOf(input);
     saveInEnv(path, 'ATONCE_URL', process.env.ATONCE_URL);

@@ -27,6 +27,11 @@ const UPLOADS = '/api/v1/design-systems/uploads';
 const ASK_FIGMA = `Ask the user for the Figma links: the design system (one or more libraries) and the screens to build from it. In Figma: open the file, press "Share", then "Copy link".`;
 const ASK_ATONCE = `Ask the user for a link to a design system they already have in Atonce: open it there and copy the address from the browser. Explain why: it is read as an example of how a finished one is built, nothing in it changes, and it shows where their Atonce is. If they have none, the address they open Atonce at is enough. The design system has to belong to their own organization.`;
 
+// What to ask in place of ASK_ATONCE when the address is known already, from the file with the keys
+// or from the shell: only the reference is left to ask about.
+const askForReference = () =>
+  `Atonce is at ${atonceUrl()}: ATONCE_URL was found in ${sourceOf('ATONCE_URL')}, so do not ask the user for the address. Ask one question: whether they have a design system in that Atonce to use as a worked example. Explain why: it is read as an example of how a finished one is built, and nothing in it changes. It has to belong to their own organization. If they have one, ask for its link (open it in Atonce and copy the address from the browser) and run this again with --atonce <link> added. If they have none, run this again with --atonce ${atonceUrl()} added.`;
+
 export const nodeIsSupported = (version) => {
   const [major, minor] = version.split('.').map(Number);
   return major > 22 || (major === 22 && minor >= 12) || (major === 20 && minor >= 19);
@@ -175,7 +180,10 @@ const setup = async (root, { figma, atonceLink, keysFile }) => {
   figma.forEach(figmaKey);
   console.log(`ok: ${figma.length} Figma link(s)`);
 
-  if (!atonceLink) throw new Error(ASK_ATONCE);
+  if (!atonceLink) {
+    loadEnv(root, [], undefined, { keysFile });
+    throw new Error(process.env.ATONCE_URL ? askForReference() : ASK_ATONCE);
+  }
   if (!isLink(atonceLink)) throw new Error(`"${atonceLink}" is not a link. It has to start with https://. ${ASK_ATONCE}`);
   loadEnv(root, ['ATONCE_URL'], atonceLink, { keysFile });
   checkSameAtonce(atonceLink);

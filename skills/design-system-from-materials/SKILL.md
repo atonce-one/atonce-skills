@@ -81,9 +81,10 @@ The steps:
      ```
 
      The script reads `FIGMA_ACCESS_TOKEN` and `ATONCE_API_TOKEN` from that file and copies each
-     one that works into `<project>/.env`. Do not open the file and do not copy a key from it by
-     hand. Keep `--keys` in the command on every later run, until a message says to run without
-     it.
+     one that works into `<project>/.env`. If the file has `ATONCE_URL` too, the script knows the
+     address of Atonce from it, and `NEXT STEP` asks only about a reference design system. Do not
+     open the file and do not copy a key from it by hand. Keep `--keys` in the command on every
+     later run, until a message says to run without it.
    - They have the key at hand: take it as step 7 says.
    - They have none: give them the steps the script printed, then take the key as step 7 says.
 7. To take a key from the user: they paste it into the chat, and you write it into
@@ -114,8 +115,9 @@ given with `--keys`, then `<project>/.env`, then your shell environment. So a ke
 - Never put a key in any other file, a commit, or a command line. To use one
   in a command, load `.env` into the shell (`set -a; . ./.env; set +a`) and pass the variable, for
   example `-H "X-Figma-Token: $FIGMA_ACCESS_TOKEN"`.
-- Do not ask for `ATONCE_URL` or a team id. The script takes the address from the Atonce link, and
-  the key carries the team.
+- Do not ask for `ATONCE_URL` or a team id. The script takes the address from the Atonce link, or
+  from the file given with `--keys` or the shell when there is no link yet, and the key carries
+  the team.
 
 Read Figma through the REST API with the token (`X-Figma-Token` header), following the two-pass
 reading in the workflow: list pages and sections first, fetch full trees only for chosen nodes.
