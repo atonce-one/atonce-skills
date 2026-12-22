@@ -141,7 +141,7 @@ user's materials.
 
 1. Run `node <skill>/scripts/atonce-download.mjs --start`, the first command the setup printed. It
    writes into the project folder:
-   - the starter files: `ds.json`, `tailwind.css`, `styles.css`, `styles/theme.css` with neutral
+   - the starter files: `ds.json`, `tailwind.css`, `styles.css`, `styles/theme.css` with a few
      placeholder tokens, `themes.json`, `resolutions.json`, and the inspector vocabulary
      `components/types.ts`;
    - the local storybook: `dev/`, `package.json`, `tsconfig.json`, `vite.config.ts`;
@@ -161,7 +161,8 @@ user's materials.
 4. If the setup named a reference, download it now, as section 4 says. If it named none, skip
    section 4.
 5. Build from the user's materials (section 5). Replace the placeholder tokens in
-   `styles/theme.css` with the new system's own. Write every component yourself, to the contract
+   `styles/theme.css` with the new system's own, as workflow section 8.3 shows. An older Atonce
+   sends more placeholders there: replace them all. Write every component yourself, to the contract
    and the worked example in workflow section 13. The first component is the `Icon`. With a
    reference, port the reference's Icon, as section 4 says. Without one, write it to the rules in
    workflow section 13, "The Icon component". Write `AGENTS.md` and `rules/` for the new system, as

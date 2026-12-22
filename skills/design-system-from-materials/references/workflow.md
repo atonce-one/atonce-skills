@@ -323,6 +323,38 @@ Required rules:
 - classes for prop values come from explicit lookup tables;
 - a missing role gets a new semantic token, not an approximate substitute.
 
+The starter `styles/theme.css` holds the mechanism and almost no values. Keep its first lines, which
+switch off Tailwind's own colours, radii, text sizes, fonts and shadows (`--color-*: initial;` and
+the like), and its `@custom-variant` lines for themes and appearance. Replace every value in it,
+however many there are, with the tokens of the new system. A token is declared like this:
+
+```css
+@theme {
+  --color-bg-action-light: rgb(37 99 235 / 12%);
+  --color-text-action: #2563EB;
+  --radius-sm: 4px;
+  --shadow-raised: 0 4px 16px rgb(0 0 0 / 12%);
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-caption--font-weight: 400;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-text-action: #60A5FA;
+}
+```
+
+- `--color-<name>` gives the classes `bg-<name>`, `text-<name>` and `border-<name>`. Here they are
+  `bg-bg-action-light` and `text-text-action`.
+- `--radius-<name>` gives `rounded-<name>`, and `--shadow-<name>` gives `shadow-<name>`.
+- `--text-<name>` is a text style and gives `text-<name>`. Its line height and weight are the two
+  lines with the same name and the endings `--line-height` and `--font-weight`.
+- A theme changes a value in its `[data-theme="<id>"]` block, for each theme of `themes.json`.
+
+The names above are an example. Take the names from the materials. The root `styles.css` reads the
+page background, the text colour and the font from tokens: point it at the new names.
+
 ### 8.4. Icons and assets
 
 After tokens, port the icon families and the other assets into the asset namespace. The full local
@@ -497,8 +529,10 @@ that no local dependency gets into the platform package.
 Components live in `components/`, screens are `.tsx` files in the project root. The starter
 template brings no components, so the file below is the worked example of everything in this
 section. It is complete: saved as `components/Badge.tsx` in a project that was just started, it
-passes the check and shows in the storybook. Write every component in this shape, with the names,
-props and tokens of the new system.
+compiles and shows in the storybook. Its colour, radius and text classes name the tokens of the
+example in section 8.3. A project has no such tokens, so there the Badge shows with no colours.
+Write every component in this shape, with the names, props and tokens of the new system. Do not
+add the Badge itself to the project.
 
 ```tsx
 /**
@@ -661,6 +695,10 @@ How `Icon` renders a file, when you write it yourself:
 
 `Icon.tsx` follows the file shape above. Its `Preview` draws real files from the asset namespace
 in every tone, and each file only in a size it is drawn for.
+
+The check wants a saved Figma node for every component. `Icon` draws files and usually has no node
+of its own, so record it with
+`figma-node.mjs components/Icon.tsx --none "draws the icon files"`.
 
 ## 14. Sections, pages and Sticky
 
