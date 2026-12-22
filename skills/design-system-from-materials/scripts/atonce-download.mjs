@@ -135,7 +135,7 @@ const archive = async (path, what, hints = HINTS) => {
   });
   if (!response.ok) await fail(response, what, hints);
   if (response.headers.get('content-type')?.includes('text/html')) {
-    throw new Error(`${atonceUrl()} answered with a web page, not with the archive of ${what}. Check that ATONCE_URL in .env is the address of Atonce.`);
+    throw new Error(`${atonceUrl()} answered with a web page, not with the archive of ${what}. Check that ATONCE_URL, which is from ${sourceOf('ATONCE_URL')}, is the address of Atonce.`);
   }
   return unzip(Buffer.from(await response.arrayBuffer()));
 };
@@ -207,8 +207,8 @@ const selfTest = () => {
   for (const env of ['ATONCE_URL=\nATONCE_API_TOKEN=x\n', 'ATONCE_API_TOKEN=x\n']) {
     const root = mkdtempSync(join(tmpdir(), 'atonce-'));
     writeFileSync(join(root, '.env'), env);
-    process.env.ATONCE_URL = 'https://exported.example.com';
-    loadEnv(root, ['ATONCE_URL'], link);
+    // A link given now beats an address exported in the shell.
+    loadEnv(root, ['ATONCE_URL'], link, { shell: { ATONCE_URL: 'https://stale.example.com' } });
     assert.equal(atonceUrl(), 'https://atonce.example.com');
     assert.deepEqual(envOf(root), ['ATONCE_API_TOKEN=x', 'ATONCE_URL=https://atonce.example.com']);
     writeFileSync(join(root, '.env'), '');
@@ -219,32 +219,31 @@ const selfTest = () => {
     rmSync(root, { recursive: true });
   }
 
-  // Each key comes from the first place that has one: the file the user named, the project's
+  // Each value comes from the first place that has one: the file the user named, the project's
   // .env, the shell. Node's loadEnvFile let the shell win, which hid a good key behind a stale one.
   const root = mkdtempSync(join(tmpdir(), 'atonce-'));
   const keysFile = join(root, 'keys.env');
-  const shell = { FIGMA_ACCESS_TOKEN: 'shell-figma', ATONCE_API_TOKEN: 'shell-atonce' };
+  const shell = { FIGMA_ACCESS_TOKEN: 'shell-figma', ATONCE_API_TOKEN: 'shell-atonce', ATONCE_URL: 'https://shell.example.com' };
   const found = (options) => {
     loadEnv(root, [], undefined, options);
-    return ['FIGMA_ACCESS_TOKEN', 'ATONCE_API_TOKEN'].map((name) => [process.env[name], sourceOf(name)]);
+    return ['FIGMA_ACCESS_TOKEN', 'ATONCE_API_TOKEN', 'ATONCE_URL'].map((name) => [process.env[name], sourceOf(name)]);
   };
-  writeFileSync(join(root, '.env'), 'FIGMA_ACCESS_TOKEN=env-figma\nATONCE_API_TOKEN=\nATONCE_URL=https://atonce.example.com\n');
-  assert.deepEqual(found({ shell }), [['env-figma', PROJECT_ENV], ['shell-atonce', SHELL]]);
-  assert.deepEqual(found({ shell: {} }), [['env-figma', PROJECT_ENV], [undefined, undefined]]);
+  writeFileSync(join(root, '.env'), 'FIGMA_ACCESS_TOKEN=env-figma\nATONCE_API_TOKEN=\n');
+  assert.deepEqual(found({ shell }), [['env-figma', PROJECT_ENV], ['shell-atonce', SHELL], ['https://shell.example.com', SHELL]]);
+  assert.deepEqual(found({ shell: {} }), [['env-figma', PROJECT_ENV], [undefined, undefined], [undefined, undefined]]);
   writeFileSync(keysFile, 'export FIGMA_ACCESS_TOKEN="file-figma"\nATONCE_URL=https://file.example.com\nOTHER=1\n');
   const inFile = `the file ${keysFile}`;
-  assert.deepEqual(found({ keysFile, shell }), [['file-figma', inFile], ['shell-atonce', SHELL]]);
-  assert.equal(atonceUrl(), 'https://atonce.example.com');
+  assert.deepEqual(found({ keysFile, shell }), [['file-figma', inFile], ['shell-atonce', SHELL], ['https://shell.example.com', SHELL]]);
   assert.deepEqual(found({ keysFile: join(root, '.env'), shell: {} })[0], ['env-figma', PROJECT_ENV]);
   assert.throws(
-    () => loadEnv(root, ['ATONCE_API_TOKEN'], undefined, { keysFile, shell: {} }),
+    () => loadEnv(root, ['ATONCE_API_TOKEN'], undefined, { keysFile, shell: { ATONCE_URL: shell.ATONCE_URL } }),
     /Looked in: the file .*keys\.env, the project's \.env.*has these names: ATONCE_URL, FIGMA_ACCESS_TOKEN, OTHER\./,
   );
   assert.throws(() => loadEnv(root, [], undefined, { keysFile: join(root, 'none.env') }), /no readable file with the keys at .*none\.env \(ENOENT\)/);
   // Only an accepted key from the named file is copied, and only into the project's .env.
   found({ keysFile, shell });
   keepKey(root, 'FIGMA_ACCESS_TOKEN');
-  assert.deepEqual(envOf(root), ['ATONCE_API_TOKEN=', 'ATONCE_URL=https://atonce.example.com', 'FIGMA_ACCESS_TOKEN=file-figma']);
+  assert.deepEqual(envOf(root), ['ATONCE_API_TOKEN=', 'FIGMA_ACCESS_TOKEN=file-figma']);
   rmSync(root, { recursive: true });
   process.env.ATONCE_URL = 'https://atonce.example.com';
 
