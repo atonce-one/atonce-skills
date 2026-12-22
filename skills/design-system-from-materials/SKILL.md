@@ -87,30 +87,35 @@ from the published styles and from the values on the foundation pages' nodes. Do
 ## 2. Start the project from Atonce
 
 The starting project comes from Atonce, not from this skill: the starter template of a new design
-system. It holds no components, screens or rules of any existing design system.
+system. It holds no components, no screens and no rules. The new system gets all of them from the
+user's materials.
 
 1. Run `node <skill>/scripts/atonce-download.mjs --start`, the first command the setup printed. It
    writes into the project folder:
    - the starter files: `ds.json`, `tailwind.css`, `styles.css`, `styles/theme.css` with neutral
-     placeholder tokens, `themes.json`, `resolutions.json`, and in `components/` the inspector
-     vocabulary `types.ts`, `icon-types.ts`, `Icon.tsx` and `Showcase.tsx`;
+     placeholder tokens, `themes.json`, `resolutions.json`, and the inspector vocabulary
+     `components/types.ts`;
    - the local storybook: `dev/`, `package.json`, `tsconfig.json`, `vite.config.ts`;
    - `.atonceignore`, the list of paths that stay local and are never uploaded.
 
    If it is refused, the message says why. 403: the key lacks `ds:read`. "does not hand out the
    starter template yet": this Atonce is too old for the skill; tell the user to ask their Atonce
    contact. It refuses to write into a folder that already holds a project.
-2. Run `npm install`, then `node <skill>/scripts/check.mjs`. It must pass with no edits.
+2. Run `npm install`, then `node <skill>/scripts/check.mjs`. It must pass with no edits. Then list
+   `components/`: only `types.ts` belongs there. An older Atonce also sends `Icon.tsx`,
+   `icon-types.ts` and `Showcase.tsx`. If any of them is there, delete it now and run the check
+   again. They are placeholders of the old starter template, not a part of the new system. Never
+   keep, edit or copy them.
 3. Run `npm run dev` in the background and tell the user the address it prints. The storybook
    shows components, screens, assets and tokens, so you and the user can look at every step
    locally. Stop it when you finish.
 4. If the setup named a reference, download it now, as section 4 says. If it named none, skip
    section 4.
 5. Build from the user's materials (section 5). Replace the placeholder tokens in
-   `styles/theme.css` with the new system's own, and the tone and size names in
-   `components/icon-types.ts` and `Icon.tsx` with its scale. `Icon.tsx` and `Showcase.tsx` are
-   worked examples of the contract in workflow section 13: keep `Icon`, and delete `Showcase` once
-   the system has components of its own. Write `AGENTS.md` and `rules/` for the new system, as
+   `styles/theme.css` with the new system's own. Write every component yourself, to the contract
+   and the worked example in workflow section 13. The first component is the `Icon`. With a
+   reference, port the reference's Icon, as section 4 says. Without one, write it to the rules in
+   workflow section 13, "The Icon component". Write `AGENTS.md` and `rules/` for the new system, as
    workflow section 8.1 says: nothing arrives with the starter template.
 
 Do not edit `dev/`, `package.json`, `tsconfig.json` or `vite.config.ts`: they belong to Atonce. Do
@@ -135,8 +140,9 @@ A reference is a worked example: a finished design system of the user's own orga
 one when the Atonce link from the setup was a link to a design system: the setup then prints
 `the reference is "<name>"` and, at the end, the command that downloads it.
 
-If the setup printed `there is no reference`, work without one: the workflow and the two starter
-components are enough. Do not ask for one.
+If the setup printed `there is no reference`, work without one: the workflow is enough. Its
+section 13 holds the component contract, a worked example and the rules for the Icon. Do not ask
+for one.
 
 1. Run the second command the setup printed: `node <skill>/scripts/atonce-download.mjs "<name>"`.
    The user's link works in place of the name. It writes the sources to `_reference/<name>/`.
@@ -150,6 +156,21 @@ components are enough. Do not ask for one.
 Copy mechanisms from `_reference/`: how a component, `variants`, a Section, `AGENTS.md` or `rules/`
 look in practice. Never copy its visual language, tokens, components or assets. Never import from
 it and never edit it. It is never uploaded.
+
+The Icon is the one component you take from the reference. Do this before you write any component:
+
+1. Find it: list `_reference/<name>/components/` and look for the files with `icon` in the name.
+   Read the Icon component in full, with the files it imports.
+2. Copy it to `components/` of the project, with the files it imports. Keep every prop it has and
+   the way it loads and colours a file. Do not rewrite it and do not drop a prop.
+3. Change only what belongs to the other system. The asset paths become paths of the new system,
+   `./<new name>/...`. The sizes become the sizes the new materials draw icons in. The tones become
+   the new system's tokens.
+4. Check the result against "These rules always hold" in workflow section 13, "The Icon component",
+   and fix what breaks them.
+
+If the reference has no Icon component, or has several icon components and no shared one, write the
+Icon to the rules in workflow section 13 instead.
 
 ## 5. Build
 

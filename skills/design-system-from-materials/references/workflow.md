@@ -8,10 +8,10 @@ a finished local project, a platform package, a storybook for review, a set of c
 ported screens.
 
 The starter template, downloaded from Atonce, sets the platform mechanisms: React, TypeScript,
-Tailwind, tokens, theme/appearance, inspector types and a local storybook, with two components as worked
-examples. It holds nothing of any existing design system. Section 13 of this document is the
-contract for how a component file looks. The new system uses the same mechanisms but gets its own
-visual language, tokens, components and product sections from the provided materials.
+Tailwind, tokens, theme/appearance, inspector types and a local storybook. It holds no components
+and nothing of any existing design system. Section 13 of this document is the contract for how a
+component file looks, with a worked example. The new system uses the same mechanisms but gets its
+own visual language, tokens, components and product sections from the provided materials.
 
 The process is optimized for these goals:
 
@@ -271,8 +271,9 @@ Before porting the catalogue, the given folder holds:
 
 - the starter template from Atonce: `ds.json` with the mode `tailwind-named`, `styles/theme.css` with
   placeholder tokens, `tailwind.css`, the root `styles.css`, `themes.json`, `resolutions.json`, the
-  vocabulary of inspector types (`components/types.ts`), the starter `Icon` and `Showcase`
-  components, and the local storybook;
+  vocabulary of inspector types (`components/types.ts`) and the local storybook. It brings no
+  components. If `components/` holds `Icon.tsx`, `icon-types.ts` or `Showcase.tsx`, they came from
+  an older starter template: delete them before you write the first component;
 - `AGENTS.md` and `rules/`, which you write for the new system. The agents that later generate
   screens with it on Atonce read them, so they say how to write a component and a screen here: the
   contract of section 13, the system's tokens and fonts, its components and sections, and its asset
@@ -348,7 +349,8 @@ This is an example, not a required layout. Components receive the full path
 
 Once the foundations are stable, implement components in dependent waves:
 
-1. `Text`, `Icon`, `Image` and layout primitives.
+1. `Text`, `Icon`, `Image` and layout primitives. `Icon` comes first, written to the rules in
+   section 13, "The Icon component": every other component draws its icons through it.
 2. Actions and controls.
 3. Fields.
 4. Feedback and status components.
@@ -488,46 +490,71 @@ that no local dependency gets into the platform package.
 ### File shape
 
 Components live in `components/`, screens are `.tsx` files in the project root. The starter
-`components/Icon.tsx` and `components/Showcase.tsx` are worked examples of everything below.
+template brings no components, so the file below is the worked example of everything in this
+section. It is complete: saved as `components/Badge.tsx` in a project that was just started, it
+passes the check and shows in the storybook. Write every component in this shape, with the names,
+props and tokens of the new system.
 
 ```tsx
 /**
- * A short label that marks a state.
+ * A short label that marks a state, with an optional counter.
  *
  * @labels core, status
  */
 import type { ComponentPreview, ComponentVariants, PropMeta, Text } from './types';
 
-type BadgeProps = { caption: Text; tone?: 'action' | 'danger' };
+type BadgeTone = 'action' | 'danger';
 
-const TONE_CLASS: Record<'action' | 'danger', string> = {
+type BadgeProps = {
+    caption: Text;
+    tone?: BadgeTone;
+    count?: number;
+    trackingId?: Text;
+};
+
+const TONE_CLASS: Record<BadgeTone, string> = {
     action: 'bg-bg-action-light text-text-action',
     danger: 'bg-bg-danger-light text-text-danger',
 };
 
 const Badge = (props: BadgeProps) => (
-    <span className={['rounded-sm px-2 text-caption', TONE_CLASS[props.tone ?? 'action']].join(' ')}>
+    <span
+        data-tracking-id={props.trackingId}
+        className={['inline-flex items-center gap-1 rounded-sm px-2 text-caption', TONE_CLASS[props.tone ?? 'action']].join(' ')}
+    >
         {props.caption}
+        {props.count === undefined ? null : <span className="font-semibold">{props.count}</span>}
     </span>
 );
 
-export const meta = { caption: { label: 'Text' } } satisfies PropMeta<BadgeProps>;
+export const meta = {
+    caption: { label: 'Text' },
+    tone: { label: 'Tone' },
+    count: { label: 'Counter', hideable: true },
+    trackingId: { hidden: true },
+} satisfies PropMeta<BadgeProps>;
 
 export const variants = [
     { name: 'Action', element: <Badge caption="New" /> },
-    { name: 'Danger', element: <Badge caption="Error" tone="danger" /> },
+    { name: 'Danger with a counter', element: <Badge caption="Errors" tone="danger" count={3} /> },
 ] satisfies ComponentVariants;
 
 export const Preview = (() => (
     <div className="flex gap-2 p-6">
         <Badge caption="New" />
-        <Badge caption="Error" tone="danger" />
+        <Badge caption="Errors" tone="danger" count={3} />
     </div>
 )) satisfies ComponentPreview;
 
 export { Badge };
 ```
 
+- The file starts with a doc comment: what the component is, then `@labels`.
+- The types of the props come from `./types`. One component uses another through a relative import,
+  such as `import { Icon } from './Icon';`.
+- In `meta`, `label` is the name the user sees for a prop. `hideable: true` gives an optional prop a
+  switch that clears it, so what it renders disappears. `hidden: true` keeps a prop out of the
+  inspector.
 - No `import React`: JSX is automatic.
 - A component file has named exports only, and exports the component under the name of the file.
   A screen file exports the screen as its default export or under the name of the file.
@@ -581,6 +608,54 @@ Variants. The Preview covers more states and serves to check the API.
 
 Variant entries must be self-contained and fit for the platform to copy: literal values, with no
 local constants, handlers or hidden dependencies.
+
+### The Icon component
+
+The starter template brings no `Icon`, and every design system needs one. Write
+`components/Icon.tsx` before any component that shows an icon. Every other component draws its
+icons through `Icon` and never with an `<svg>` or `<img>` of its own.
+
+If the project has a reference design system with an Icon component, port that Icon instead of
+writing a new one: keep its props and the way it loads and colours a file, and change the asset
+paths, sizes and tones to the new system's. Otherwise write it yourself, as below.
+
+These rules always hold:
+
+- `name` is the complete asset path, such as `./acme-mobile/icons/outline/file.svg`. Its type is an
+  alias of `string`, such as `type IconAssetPath = string`, and not a union of names. Do not build
+  a registry or a map from short names to files.
+- `Icon` draws only the asset files ported from the materials. It never draws a Unicode symbol, an
+  emoji, a letter, an icon font or a path written by hand, not even as a fallback. While a file is
+  loading, or when it cannot be loaded, `Icon` renders an empty box of the icon's size.
+- The sizes come from the materials only. The `size` prop is a union of the sizes the source icon
+  families are drawn in, and nothing more. Do not add a general scale such as 12, 16, 20, 24, 32,
+  40: a file drawn for one size looks wrong at another. If the families are drawn in different
+  sizes, say in the project's `rules/` which family goes with which size.
+- The colours come from the new system's tokens: a `tone` prop, mapped to text colour classes
+  through a lookup table.
+
+How `Icon` renders a file, when you write it yourself:
+
+1. An SVG file whose source contains `currentColor` can be recoloured. Fetch it with `fetch(name)`,
+   parse it with `DOMParser`, and render its content in an inline `<svg>` with the `viewBox` of the
+   source, so that it takes the text colour that `tone` sets. Put the content in a `<g>` that
+   carries the paint attributes of the source root (`fill`, `stroke`, `stroke-width`,
+   `stroke-linecap`, `stroke-linejoin` and the like). Without them a stroke icon turns into a black
+   shape. Build that `<g>` in the parsed document, turn it into text with `XMLSerializer` and set
+   it with `dangerouslySetInnerHTML`. Do not pass the source attributes as JSX props: React wants
+   `strokeWidth`, not `stroke-width`.
+2. Every other file is rendered as `<img src={name}>` and keeps its own colours: an SVG without
+   `currentColor`, a PNG, a WebP.
+3. Unsafe SVG content is never inlined. If the parsed SVG has a `script`, `foreignObject`,
+   `iframe`, `object` or `embed` element, an attribute that starts with `on`, an `href` or
+   `xlink:href` that points to another site, or no `viewBox`, render the file as `<img>` too. An
+   image cannot run code.
+4. Keep what was fetched in a map by path, so that a list with one icon fetches it once.
+5. An icon is decorative by default: `aria-hidden`. With the `ariaLabel` prop it gets `role="img"`
+   and `aria-label`, or `alt` on an `<img>`.
+
+`Icon.tsx` follows the file shape above. Its `Preview` draws real files from the asset namespace
+in every tone, and each file only in a size it is drawn for.
 
 ## 14. Sections, pages and Sticky
 
