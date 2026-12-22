@@ -50,6 +50,12 @@ The steps:
 2. Ask which folder to create the project in, if the user did not say. The kebab-case of the folder
    name (`Acme Mobile` → `acme-mobile`) becomes the design system name on Atonce and the asset
    namespace, so say which name it gives. Create the folder if it is missing.
+
+   If you were started in a different folder and that folder is a design system project of its own
+   (it has a `ds.json`), its rules were loaded into this conversation and are not the rules of the
+   new project. Say so, and ask the user to open you in the new project folder and repeat the
+   request there. If they would rather continue here, continue, and do not follow that folder's
+   `AGENTS.md` or read its files.
 3. From the project folder run
 
    ```sh
@@ -121,6 +127,8 @@ given with `--keys`, then `<project>/.env`, then your shell environment. So a ke
 
 Read Figma through the REST API with the token (`X-Figma-Token` header), following the two-pass
 reading in the workflow: list pages and sections first, fetch full trees only for chosen nodes.
+For the node a component or a screen is built from, use `figma-node.mjs` (section 5): it reads the
+token itself and keeps the node on disk.
 
 `GET /v1/files/:key/variables/local` answers 403 outside a Figma Enterprise plan. Then take tokens
 from the published styles and from the values on the foundation pages' nodes. Do not stop for it.
@@ -170,6 +178,10 @@ organised as workflow sections 4 and 8.4 describe.
 Say so in the project's own `AGENTS.md`. The check lists a path outside `asset-manager/<name>/` as
 "not checked": such a file is not uploaded with the design system, so move it inside.
 
+When the icons come as one file per size (`bell-16.svg`, `bell-20.svg`), show each file at the size
+in its name. Give the system's `Icon` only the sizes the materials have. The check fails when a
+file of one size is shown at another size that has a file of its own.
+
 ## 4. Reference design system (optional)
 
 A reference is a worked example: a finished design system of the user's own organization. There is
@@ -197,8 +209,32 @@ it and never edit it. It is never uploaded.
 Follow `references/workflow.md` sections 5 to 18: source map, migration plan, tokens, icons and
 assets, vertical slice with its checkpoint message, core components, sections, screens, final check.
 
+The only sources are the user's Figma files, the starter template, the reference in `_reference/`
+and the assets in `asset-manager/<name>/`. Never read or copy from another project on the computer,
+even one that looks like an earlier version of the same design system, unless the user names it as
+a source.
+
+Before you write or change a component or a screen, save the Figma node it is built from:
+
+```bash
+node <skill>/scripts/figma-node.mjs components/Button.tsx "<file link>?node-id=<node id>"
+node <skill>/scripts/figma-node.mjs Home.tsx "<file link>?node-id=<node id>"
+```
+
+The link is the Figma file link with the id of the node, as Figma copies it for a selected frame;
+`12:345` and `12-345` both work. Several links may follow one file. The script saves the node under
+`_figma/` and prints its outline: every layer with its size, position, layout, colours and type.
+Build the file from that outline. A screenshot shows how the result should look; it does not give
+sizes, colours or structure, so it is never the only source. Run the script with the file alone to
+print a saved outline again, for example after the conversation was shortened.
+
+A component with no node of its own, such as a layout primitive, is recorded with
+`node <skill>/scripts/figma-node.mjs components/Group.tsx --none "<why>"`. A screen always has a
+node. The check fails for a component or a screen with no saved node.
+
 Where the workflow says `parallel-workers`, use your subagent tool. Each worker gets the goal, its
-exclusive files, the shared contract and the acceptance checks, as section 7.3 lists.
+exclusive files, the shared contract and the acceptance checks, as section 7.3 lists, and for each
+of its files the Figma node link to save or the path of the outline already saved in `_figma/`.
 
 A path that must stay local goes into `.atonceignore`. That file is what keeps a path off the
 platform.

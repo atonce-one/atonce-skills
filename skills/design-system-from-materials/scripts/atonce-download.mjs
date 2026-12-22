@@ -26,8 +26,8 @@ export const STARTER_TEMPLATE = 'templates/starter';
 const WITH_STORYBOOK = '?storybook=true';
 const IGNORE_FILE = '.atonceignore';
 // What this skill keeps in the project folder and Atonce must never store.
-const LOCAL_ONLY = ['/_reference/', `/${ASSET_MANAGER_DIR}/`, '/docs/', '/memos/', '.env', '.env.*', '.git/', '.gitignore', '.DS_Store'];
-const GITIGNORE = ['node_modules/', 'dist/', '.env', '.env.*', '_reference/', '.DS_Store'];
+const LOCAL_ONLY = ['/_reference/', '/_figma/', `/${ASSET_MANAGER_DIR}/`, '/docs/', '/memos/', '.env', '.env.*', '.git/', '.gitignore', '.DS_Store'];
+const GITIGNORE = ['node_modules/', 'dist/', '.env', '.env.*', '_reference/', '_figma/', '.DS_Store'];
 const STARTER_HINTS = {
   401: 'The key in ATONCE_API_TOKEN is wrong, revoked or expired.',
   403: 'The key lacks the ds:read scope. An organization admin can create a key with ds:read on the /profile/organization page of Atonce.',

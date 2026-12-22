@@ -251,7 +251,8 @@ stays responsible for the overall plan, the shared contracts, the integration an
 Before starting workers, the coordinator creates a task list with stable IDs and the states
 `pending`, `running`, `completed`, `failed`. Each worker gets:
 
-- the exact goal and the input sources;
+- the exact goal and the input sources: for every component or screen it owns, the Figma node
+  link, or the outline already saved for it in `_figma/`;
 - the files it may change and its exclusive ownership;
 - the shared architecture contract;
 - the format of the result;
@@ -358,6 +359,10 @@ Once the foundations are stable, implement components in dependent waves:
 
 The actual catalogue is defined by the source library. This order sets the dependencies; it does not
 oblige you to create components that the sources do not have.
+
+Before writing a component, save its Figma node with `figma-node.mjs` and build from the outline it
+prints. The audit of section 5 tells which components exist; it is not the source of their sizes,
+colours and type.
 
 ## 9. Automatic icon validation and repair
 
@@ -611,15 +616,17 @@ Port screens only after core components, Sections, Sticky, page rules and the ma
 
 Before writing code, plan the screen in full:
 
-1. Determine the theme, appearance, viewport and page type.
-2. Separate normal flow, top/bottom chrome, overlays, sheets, dialogs and keyboard layers.
-3. Determine the sections and their order.
-4. Find the existing product sections and core components.
-5. Record the concrete props, Variants, tokens and asset paths.
-6. Identify the missing reusable sections and core API gaps.
-7. Close a shared core gap before dependent screens are implemented in parallel.
-8. Save the finished component tree and acceptance criteria.
-9. Then implement the screen as a whole.
+1. Save the screen's Figma frame with `figma-node.mjs` and read its outline. Plan from the
+   outline, not from a screenshot.
+2. Determine the theme, appearance, viewport and page type.
+3. Separate normal flow, top/bottom chrome, overlays, sheets, dialogs and keyboard layers.
+4. Determine the sections and their order.
+5. Find the existing product sections and core components.
+6. Record the concrete props, Variants, tokens and asset paths.
+7. Identify the missing reusable sections and core API gaps.
+8. Close a shared core gap before dependent screens are implemented in parallel.
+9. Save the finished component tree and acceptance criteria.
+10. Then implement the screen as a whole.
 
 Do not start coding half of a screen while the other half is not yet analysed. This reduces
 duplicated sections and accidental changes to the core API.
@@ -647,6 +654,8 @@ The local check verifies, in order:
   case is ignored;
 - component doc comments and labels;
 - literal Variants;
+- that an icon file drawn for one size is not shown at another size that has a file of its own;
+- that every component and screen has its Figma node saved by `figma-node.mjs`;
 - TypeScript;
 - the build of the local storybook.
 

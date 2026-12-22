@@ -10,17 +10,25 @@
 // - asset files are safe to serve: no SVG with scripts or external references, no two paths that
 //   differ only in letter case;
 // - every component starts with a doc comment that holds a description and @labels;
-// - variants hold literal JSX only, because Atonce copies them into other files.
+// - variants hold literal JSX only, because Atonce copies them into other files;
+// - an icon file drawn for one size is not shown at another size that has a file of its own;
+// - every component and screen has the Figma node it is built from saved by figma-node.mjs.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { figmaProblem, isScreen, savedPath } from './figma-node.mjs';
 import { ASSET_MANAGER_DIR, isMain, namespaceOf } from './project.mjs';
 
 const ASSET_EXTENSION = 'svg|png|jpe?g|webp|gif|avif|woff2?|ttf|otf|mp4|webm|lottie';
 const ASSET_REFERENCE = new RegExp(`(["'\`(])(\\./|/asset-manager/|/files/)([^"'\`\\s)<>]+\\.(?:${ASSET_EXTENSION}))`, 'gi');
 const KEYWORDS = new Set(['true', 'false', 'null', 'undefined']);
+const ELEMENT = /<[A-Z][\w.]*\s[^<>]*>/g;
+const SIZED_ICON = /(["'`])(\.\/[^"'`\s]+)-(\d+)\.svg\1/;
+// shortcut: named after the two components older starter templates ship, which come from no Figma
+// node. Drop the list when no Atonce hands them out any more.
+const STARTER_COMPONENTS = new Set(['components/Icon.tsx', 'components/Showcase.tsx']);
 
 const walk = (root, dir = '') => {
   if (!existsSync(join(root, dir))) return [];
@@ -96,6 +104,17 @@ export const variantProblems = (source) => {
   return problems;
 };
 
+// An icon set that draws every size as its own file (bell-16.svg, bell-20.svg) looks wrong when the
+// 16 file is stretched to 20. `exists` says whether an asset path such as ./acme/icons/bell-20.svg is there.
+export const iconSizeProblems = (source, exists) =>
+  [...source.matchAll(ELEMENT)].flatMap(([element]) => {
+    const file = SIZED_ICON.exec(element);
+    const size = /\bsize=\{(\d+)\}/.exec(element);
+    if (!file || !size || file[3] === size[1]) return [];
+    const drawn = `${file[2]}-${size[1]}.svg`;
+    return exists(drawn) ? [`shows ${file[2]}-${file[3]}.svg at size ${size[1]}, but ${drawn} is drawn for that size: use it`] : [];
+  });
+
 const selfTest = () => {
   const refs = assetReferences(
     `import logo from './logo.svg';\nconst a = "./acme/icons/a.svg"; const b = '/files/images/b.png';\nsrc: url("/asset-manager/acme/f.woff2"); const c = \`./acme/\${name}.svg\`; import('./types');`,
@@ -119,6 +138,13 @@ const selfTest = () => {
   assert.equal(variantProblems(variants('<Button onClick={() => undefined} />')).length, 1);
   assert.equal(variantProblems(variants('<Button {...props} />').replace('variants =', 'buttonVariants =')).length, 1);
   assert.deepEqual(variantProblems('export const Button = () => null;'), []);
+
+  const drawn = (path) => ['./acme/icons/bell-16.svg', './acme/icons/bell-20.svg', './acme/icons/step-2.svg'].includes(path);
+  assert.deepEqual(iconSizeProblems('<Icon name="./acme/icons/bell-20.svg" size={20} />', drawn), []);
+  assert.match(iconSizeProblems(`<Icon size={20} name={item.icon ?? './acme/icons/bell-16.svg'} tone="light" />`, drawn)[0], /bell-16\.svg at size 20, but \.\/acme\/icons\/bell-20\.svg/);
+  assert.deepEqual(iconSizeProblems('<Icon name="./acme/icons/bell-16.svg" size={24} />', drawn), []);
+  assert.deepEqual(iconSizeProblems('<Icon name="./acme/icons/step-2.svg" size={16} />', drawn), []);
+  assert.deepEqual(iconSizeProblems('<Icon name={`./acme/icons/bell-${size}.svg`} size={20} />', drawn), []);
   console.log('self-test passed');
 };
 
@@ -165,6 +191,23 @@ const componentFailures = (root) =>
       return [labelProblem(source), ...variantProblems(source)].filter(Boolean).map((problem) => `${rel}: ${problem}`);
     });
 
+const builtFiles = (root) => [
+  ...walk(root, 'components').filter((rel) => rel.endsWith('.tsx') && !rel.endsWith('.test.tsx')),
+  ...readdirSync(root).filter(isScreen),
+];
+
+const iconSizeFailures = (root) =>
+  builtFiles(root).flatMap((rel) =>
+    iconSizeProblems(read(root, rel), (asset) => existsSync(join(root, ASSET_MANAGER_DIR, asset))).map((problem) => `${rel}: ${problem}`),
+  );
+
+const figmaFailures = (root) =>
+  builtFiles(root)
+    .filter((rel) => !STARTER_COMPONENTS.has(rel))
+    .map((rel) => [rel, figmaProblem(rel, existsSync(join(root, savedPath(rel))) ? read(root, savedPath(rel)) : null)])
+    .filter(([, problem]) => problem)
+    .map(([rel, problem]) => `${rel}: ${problem}`);
+
 const npmRun = (root, script) => {
   if (!JSON.parse(read(root, 'package.json')).scripts?.[script]) return;
   execFileSync('npm', ['run', script], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
@@ -175,9 +218,15 @@ const main = () => {
   const root = process.cwd();
   if (!existsSync(join(root, 'package.json'))) throw new Error('No package.json here. Run from the project folder, after the project is started.');
   const namespace = namespaceOf(root);
-  const failures = [...assetFailures(root, namespace), ...fileFailures(root, namespace), ...componentFailures(root)];
+  const failures = [
+    ...assetFailures(root, namespace),
+    ...fileFailures(root, namespace),
+    ...componentFailures(root),
+    ...iconSizeFailures(root),
+    ...figmaFailures(root),
+  ];
   if (failures.length) throw new Error(`Check failed:\n${failures.map((failure) => `- ${failure}`).join('\n')}`);
-  console.log('assets, labels and variants: ok');
+  console.log('assets, labels, variants, icon sizes and Figma nodes: ok');
   npmRun(root, 'typecheck');
   npmRun(root, 'build');
   console.log('check passed');
