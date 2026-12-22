@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
-import { ASSET_MANAGER_DIR, atonceUrl, explain, isMain, kebabCase, loadEnv, namespaceOf } from './project.mjs';
+import { ASSET_MANAGER_DIR, atonceUrl, explain, isMain, kebabCase, loadEnv, namespaceOf, sourceOf } from './project.mjs';
 import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 
 const ASSET_BATCH_FILES = 32;
@@ -164,7 +164,10 @@ const post = async (url, body, headers = {}) => {
     body,
   });
   const text = await response.text();
-  if (!response.ok) throw new Error(`${response.status} ${response.statusText} from ${url}\n${text.slice(0, 500)}`);
+  if (!response.ok) {
+    const origin = [401, 403].includes(response.status) ? ` The key is from ${sourceOf('ATONCE_API_TOKEN')}.` : '';
+    throw new Error(`${response.status} ${response.statusText} from ${url}.${origin}\n${text.slice(0, 500)}`);
+  }
   return text ? JSON.parse(text) : null;
 };
 

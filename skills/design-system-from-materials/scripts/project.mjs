@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+// Not a named import of parseEnv: an old Node.js has none, and setup.mjs has to start to say so.
+import util from 'node:util';
 
 export const kebabCase = (name) =>
   name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
@@ -38,11 +40,33 @@ export const originOf = (text) => {
   return new URL(url).origin;
 };
 
-const saveAtonceUrl = (path, origin) => {
-  const line = `ATONCE_URL=${origin}`;
+// shortcut: the value is written without quotes, which is right for a key and an address; quote it
+// here if a value with spaces or a # ever has to be saved.
+const saveInEnv = (path, name, value) => {
+  const line = `${name}=${value}`;
   const text = readFileSync(path, 'utf8');
-  const named = /^ATONCE_URL=.*$/m;
+  const named = new RegExp(`^${name}=.*$`, 'm');
   writeFileSync(path, named.test(text) ? text.replace(named, () => line) : `${text.trimEnd()}\n${line}\n`);
+};
+
+const NAMES = ['FIGMA_ACCESS_TOKEN', 'ATONCE_API_TOKEN', 'ATONCE_URL'];
+export const PROJECT_ENV = "the project's .env";
+export const SHELL = 'the shell environment';
+// What the shell had when the script started: loadEnv puts the values it chooses into process.env.
+const SHELL_VALUES = { ...process.env };
+
+const sources = {};
+// Where the value in use came from, for a message. A message names the source and never the value.
+export const sourceOf = (name) => sources[name];
+
+const valuesIn = (path) => util.parseEnv(readFileSync(path, 'utf8'));
+
+const keysIn = (file) => {
+  try {
+    return valuesIn(file);
+  } catch (error) {
+    throw new Error(`There is no readable file with the keys at ${file} (${error.code ?? error.message}). Ask the user for the full path of the file.`);
+  }
 };
 
 export const FIGMA_TOKEN_STEPS = `How to create FIGMA_ACCESS_TOKEN:
@@ -60,16 +84,29 @@ export const apiKeySteps = () => `How to create ATONCE_API_TOKEN, one key for th
 5. Press "Create" and copy the key at once. It starts with atn_ and is shown only once.
 If ds:create is not in the list, only the Atonce team can grant it: ask your Atonce contact to create the key with these steps. A key with only ds:read is enough to start the project. The upload needs ds:create, and assets:write to send the assets too.`;
 
-// Loads <root>/.env, creating it with the empty names when it is missing, and fails with a plain
-// message when a required value is empty. Nobody fills in ATONCE_URL by hand: when it is missing
-// it is taken from `input`, if that is a link, and saved in the file.
-export const loadEnv = (root, required, input) => {
+// Finds the two keys and ATONCE_URL and puts them into process.env, then fails with a plain message
+// when a required one has no value. The first place that has a value wins: the file the user
+// named, then <root>/.env, then the shell. Node's own loadEnvFile lets the shell win, so a stale
+// exported key silently replaced a good one in .env. Creates .env with the empty names when it is
+// missing. Nobody fills in ATONCE_URL by hand: a link in `input` gives it and it is saved in .env,
+// unless .env has it already.
+export const loadEnv = (root, required, input, { keysFile, shell = SHELL_VALUES } = {}) => {
   const path = join(root, '.env');
   if (!existsSync(path)) writeFileSync(path, ENV_TEMPLATE, { flag: 'wx' });
-  process.loadEnvFile(path);
-  if (isLink(input) && !process.env.ATONCE_URL) {
+  const places = [[PROJECT_ENV, valuesIn(path)], [SHELL, shell]];
+  const named = keysFile && resolve(keysFile) !== path ? keysIn(keysFile) : null;
+  if (named) places.unshift([`the file ${keysFile}`, named]);
+  for (const name of NAMES) {
+    const [source, values] = places.find(([, values]) => values[name]) ?? [];
+    if (source) process.env[name] = values[name];
+    else delete process.env[name];
+    sources[name] = source;
+  }
+  // A link given now beats an address from the shell or from the named file, which may be of another Atonce.
+  if (isLink(input) && sources.ATONCE_URL !== PROJECT_ENV) {
     process.env.ATONCE_URL = originOf(input);
-    saveAtonceUrl(path, process.env.ATONCE_URL);
+    saveInEnv(path, 'ATONCE_URL', process.env.ATONCE_URL);
+    sources.ATONCE_URL = PROJECT_ENV;
     console.log(`ATONCE_URL is ${process.env.ATONCE_URL}, taken from the link and saved in .env`);
   }
   if (required.includes('ATONCE_URL') && !process.env.ATONCE_URL) {
@@ -81,8 +118,21 @@ export const loadEnv = (root, required, input) => {
       ...(missing.includes('FIGMA_ACCESS_TOKEN') ? [FIGMA_TOKEN_STEPS] : []),
       ...(missing.includes('ATONCE_API_TOKEN') ? [apiKeySteps()] : []),
     ];
-    throw new Error([`Missing in ${path}: ${missing.join(', ')}.`, ...steps].join('\n\n'));
+    const looked = places.map(([place]) => (place === PROJECT_ENV ? `${place} (${path})` : place)).join(', ');
+    const otherNames = named ? ` The file ${keysFile} has these names: ${Object.keys(named).join(', ') || 'none'}. If the key is there under another name, ask the user which one it is, and save its value in ${path} under the name above.` : '';
+    throw new Error([
+      `Missing: ${missing.join(', ')}. Looked in: ${looked}.${otherNames}`,
+      `First ask the user whether they already have this key. If it is saved in a file, ask for the path of the file and run setup.mjs again with --keys "<path>" added. If they have the key itself, save it in ${path}. If they have none, give them the steps below.`,
+      ...steps,
+    ].join('\n\n'));
   }
+};
+
+// Copies a key from the file the user named into the project's .env, where every script looks for
+// it. The project's .env is the only place this skill writes a key to.
+export const keepKey = (root, name) => {
+  saveInEnv(join(root, '.env'), name, process.env[name]);
+  console.log(`${name} is copied from ${sources[name]} into the project's .env`);
 };
 
 export const atonceUrl = () => originOf(process.env.ATONCE_URL);
@@ -96,7 +146,7 @@ export const checkSameAtonce = (input) => {
 // Node reports an address it cannot reach as a bare "fetch failed"; the reason is in the cause.
 export const explain = (error) =>
   error.message === 'fetch failed'
-    ? `Could not connect: ${error.cause?.message ?? 'no answer'}. Check ATONCE_URL in .env and the network.`
+    ? `Could not connect: ${error.cause?.message ?? 'no answer'}. Check ATONCE_URL, which is from ${sourceOf('ATONCE_URL')}, and the network.`
     : error.message;
 
 // True when the module at `url` is the script node was started with, so importing it runs nothing.
