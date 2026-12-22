@@ -85,28 +85,29 @@ export const apiKeySteps = () => `How to create ATONCE_API_TOKEN, one key for th
 If ds:create is not in the list, only the Atonce team can grant it: ask your Atonce contact to create the key with these steps. A key with only ds:read is enough to start the project. The upload needs ds:create, and assets:write to send the assets too.`;
 
 // Finds the two keys and ATONCE_URL and puts them into process.env, then fails with a plain message
-// when a required one has no value. The first place that has a value wins: the file the user named
-// for the keys, then <root>/.env, then the shell. Node's own loadEnvFile lets the shell win, so a
+// when a required one has no value. A key comes from the first place that has a value: the file
+// the user named, then <root>/.env, then the shell. Node's own loadEnvFile lets the shell win, so a
 // stale exported key silently replaced a good one in .env. Creates .env with the empty names when it
-// is missing. Nobody fills in ATONCE_URL by hand: it is taken from `input`, if that is a link, and
-// saved in the file.
+// is missing. ATONCE_URL lives in .env only, and nobody fills it in by hand: it is taken from
+// `input`, if that is a link, and saved there. One exported in the shell is ignored.
 export const loadEnv = (root, required, input, { keysFile, shell = SHELL_VALUES } = {}) => {
   const path = join(root, '.env');
   if (!existsSync(path)) writeFileSync(path, ENV_TEMPLATE, { flag: 'wx' });
-  const places = [[PROJECT_ENV, valuesIn(path)], [SHELL, shell]];
+  const project = valuesIn(path);
+  const places = [[PROJECT_ENV, project], [SHELL, shell]];
   const named = keysFile && resolve(keysFile) !== path ? keysIn(keysFile) : null;
   if (named) places.unshift([`the file ${keysFile}`, Object.fromEntries(KEYS.map((name) => [name, named[name]]))]);
-  for (const name of [...KEYS, 'ATONCE_URL']) {
+  for (const name of KEYS) {
     const [source, values] = places.find(([, values]) => values[name]) ?? [];
     if (source) process.env[name] = values[name];
     else delete process.env[name];
     sources[name] = source;
   }
-  // A link given now beats an address exported in the shell, which may be of another Atonce.
-  if (isLink(input) && sources.ATONCE_URL !== PROJECT_ENV) {
+  if (project.ATONCE_URL) process.env.ATONCE_URL = project.ATONCE_URL;
+  else delete process.env.ATONCE_URL;
+  if (isLink(input) && !process.env.ATONCE_URL) {
     process.env.ATONCE_URL = originOf(input);
     saveInEnv(path, 'ATONCE_URL', process.env.ATONCE_URL);
-    sources.ATONCE_URL = PROJECT_ENV;
     console.log(`ATONCE_URL is ${process.env.ATONCE_URL}, taken from the link and saved in .env`);
   }
   if (required.includes('ATONCE_URL') && !process.env.ATONCE_URL) {
@@ -146,7 +147,7 @@ export const checkSameAtonce = (input) => {
 // Node reports an address it cannot reach as a bare "fetch failed"; the reason is in the cause.
 export const explain = (error) =>
   error.message === 'fetch failed'
-    ? `Could not connect: ${error.cause?.message ?? 'no answer'}. Check ATONCE_URL, which is from ${sourceOf('ATONCE_URL')}, and the network.`
+    ? `Could not connect: ${error.cause?.message ?? 'no answer'}. Check ATONCE_URL in .env and the network.`
     : error.message;
 
 // True when the module at `url` is the script node was started with, so importing it runs nothing.
