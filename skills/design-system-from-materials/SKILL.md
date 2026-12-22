@@ -56,33 +56,74 @@ The steps:
    new project. Say so, and ask the user to open you in the new project folder and repeat the
    request there. If they would rather continue here, continue, and do not follow that folder's
    `AGENTS.md` or read its files.
-3. From the project folder run `node <skill>/scripts/setup.mjs --figma <link> --figma <link>
-   --atonce <link>` with the links you have so far; leave out the ones you do not have. It stops at
-   the first thing that is missing or wrong and prints `NEXT STEP` with what to ask and the steps to
-   give. Exit code 1 with `NEXT STEP` is normal here, not a failure. Do the step with the user, then
-   run the script again with every link given so far. Repeat until it prints `Setup is complete`.
-4. If it says that the upload would be refused, tell the user now and let them choose: replace the
+3. From the project folder run
+
+   ```sh
+   node <skill>/scripts/setup.mjs --figma <link> --figma <link> --atonce <link>
+   ```
+
+   with the links you have so far; leave out the ones you do not have. Run it before you ask the
+   user for any key. It looks for the two keys itself, in `<project>/.env` and then in your shell
+   environment, checks each one it finds with Figma or Atonce, and prints where each one came from.
+   It never prints a key. It stops at the first thing that is missing or wrong and prints
+   `NEXT STEP` with what to ask and the steps to give. Exit code 1 with `NEXT STEP` is normal here,
+   not a failure.
+4. Read the whole output. If it has a line that starts with `ASK THE USER`, do that line first,
+   before `NEXT STEP` and before any other command. It means that a key the user did not give you
+   was found in your environment and that it works. Tell the user which key it is (the Figma key or
+   the Atonce key), that it was already in the environment of this session, and that it works. Ask
+   whether to use it, and wait for the answer. If the line names both keys, ask one question about
+   both.
+   - Yes: go on. The line is printed on every run; do not ask again.
+   - No: ask for the key to use and take it as step 7 says.
+5. Do what `NEXT STEP` says with the user, then run the command of step 3 again with every link
+   given so far. Repeat steps 3 to 5 until it prints `Setup is complete`.
+6. When `NEXT STEP` says that a key is missing, do not give the steps to create one yet. First ask
+   the user whether they already have that key. Then:
+   - It is saved in a file: ask for the path of the file, and run the setup with `--keys` added:
+
+     ```sh
+     node <skill>/scripts/setup.mjs --figma <link> --atonce <link> --keys "<path of the file>"
+     ```
+
+     The script reads `FIGMA_ACCESS_TOKEN` and `ATONCE_API_TOKEN` from that file and copies each
+     one that works into `<project>/.env`. If the file has `ATONCE_URL` too, the script knows the
+     address of Atonce from it, and `NEXT STEP` asks only about a reference design system. Do not
+     open the file and do not copy a key from it by hand. Keep `--keys` in the command on every
+     later run, until a message says to run without it.
+   - They have the key at hand: take it as step 7 says.
+   - They have none: give them the steps the script printed, then take the key as step 7 says.
+7. To take a key from the user: they paste it into the chat, and you write it into
+   `<project>/.env` with your file editing tool. Say that the key then stays in the chat history.
+   If they would rather not, open the file for them (`open -e .env` on macOS, `notepad .env` on
+   Windows) and say: paste the key right after its `=`, with no spaces and no quotes, save, and
+   tell me when it is done. Then run the setup again.
+8. When `NEXT STEP` says that a key is refused, it also says where that key came from: the
+   project's `.env`, the shell environment, or the file given with `--keys`. Tell the user which
+   key is refused and where it was found. A refused key from the environment or from their file is
+   not a reason to create a new one: ask whether they have another one first, as the message says.
+9. If it says that the upload would be refused, tell the user now and let them choose: replace the
    key first, or start building and replace it before the upload. If it says that the key cannot
    upload assets, there is a third way: upload the design system without its assets at the end.
    Remember the answer for section 6.
-5. When the setup is complete, the script prints the commands to run next, in order. With a
-   reference there are two: the project start (section 2) and the reference download (section 4).
-   Run each of them where its section says, and run both.
-6. Finish with a short summary: the design system name, the Figma files, the reference, and what
-   happens next. Then start section 2 without waiting for another answer.
+10. When the setup is complete, the script prints the commands to run next, in order. With a
+    reference there are two: the project start (section 2) and the reference download (section 4).
+    Run each of them where its section says, and run both.
+11. Finish with a short summary: the design system name, the Figma files, the reference, and what
+    happens next. Then start section 2 without waiting for another answer.
 
-The two keys live in `<project>/.env`, which stays on the user's computer and is never uploaded. The
-script creates it.
+Where a key comes from. The script takes each key from the first place that has it: the file
+given with `--keys`, then `<project>/.env`, then your shell environment. So a key saved in
+`<project>/.env` is used instead of an old one exported in the shell.
 
-- The user pastes a key into the chat, and you write it into `.env` with your file editing tool. Say
-  that the key then stays in the chat history. If they would rather not, open the file for them
-  (`open -e .env` on macOS, `notepad .env` on Windows) and say: paste the key right after its `=`,
-  with no spaces and no quotes, save, and tell me when it is done.
+- `<project>/.env` stays on the user's computer and is never uploaded. The script creates it. It is
+  the only file you or the script write a key to.
 - Never put a key in any other file, a commit, or a command line. To use one
   in a command, load `.env` into the shell (`set -a; . ./.env; set +a`) and pass the variable, for
   example `-H "X-Figma-Token: $FIGMA_ACCESS_TOKEN"`.
-- Do not ask for `ATONCE_URL` or a team id. The script takes the address from the Atonce link, and
-  the key carries the team.
+- Do not ask for `ATONCE_URL` or a team id. The script takes the address from the Atonce link, or
+  from the file given with `--keys` or the shell when there is no link yet, and the key carries
+  the team.
 
 Read Figma through the REST API with the token (`X-Figma-Token` header), following the two-pass
 reading in the workflow: list pages and sections first, fetch full trees only for chosen nodes.

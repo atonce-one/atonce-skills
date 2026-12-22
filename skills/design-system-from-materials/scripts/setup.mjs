@@ -2,25 +2,35 @@
 // Checks, before any work starts, that the project has everything it needs. Stops at the first
 // thing that is missing or wrong and prints what to ask the user. Run it from the project folder
 // after every answer, with all the links the user gave so far, until it says the setup is complete.
+// It looks for the two keys itself and says where it found each one: the file given with --keys,
+// then the project's .env, then the shell environment.
 //
-//   node setup.mjs [--figma <link>]... [--atonce <link>]
+//   node setup.mjs [--figma <link>]... [--atonce <link>] [--keys <file>]
 //   node setup.mjs --self-test
 //
 // It changes nothing on Figma or Atonce: see uploadProblem and assetsProblem for how the upload is tried.
 
 import assert from 'node:assert/strict';
-import { dirname, join } from 'node:path';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STARTER_TEMPLATE, nameFrom } from './atonce-download.mjs';
-import { FIGMA_TOKEN_STEPS, apiKeySteps, atonceUrl, checkSameAtonce, explain, isLink, isMain, loadEnv, namespaceOf } from './project.mjs';
+import { FIGMA_TOKEN_STEPS, PROJECT_ENV, SHELL, apiKeySteps, atonceUrl, checkSameAtonce, explain, isLink, isMain, keepKey, loadEnv, namespaceOf, sourceOf } from './project.mjs';
 
 const DESIGN_SYSTEMS = '/api/v1/design-systems';
 // A refused key tempts the agent to quote it back, which puts it in the chat a second time.
 const NO_ECHO = 'In your reply call it "the key" and never repeat its value, not even a part of it.';
+const USAGE = 'Usage: node setup.mjs [--figma <link>]... [--atonce <link>] [--keys <file>]';
 const DOWNLOAD = join(dirname(fileURLToPath(import.meta.url)), 'atonce-download.mjs');
 const UPLOADS = '/api/v1/design-systems/uploads';
 const ASK_FIGMA = `Ask the user for the Figma links: the design system (one or more libraries) and the screens to build from it. In Figma: open the file, press "Share", then "Copy link".`;
 const ASK_ATONCE = `Ask the user for a link to a design system they already have in Atonce: open it there and copy the address from the browser. Explain why: it is read as an example of how a finished one is built, nothing in it changes, and it shows where their Atonce is. If they have none, the address they open Atonce at is enough. The design system has to belong to their own organization.`;
+
+// What to ask in place of ASK_ATONCE when the address is known already, from the file with the keys
+// or from the shell: only the reference is left to ask about.
+const askForReference = () =>
+  `Atonce is at ${atonceUrl()}: ATONCE_URL was found in ${sourceOf('ATONCE_URL')}, so do not ask the user for the address. Ask one question: whether they have a design system in that Atonce to use as a worked example. Explain why: it is read as an example of how a finished one is built, and nothing in it changes. It has to belong to their own organization. If they have one, ask for its link (open it in Atonce and copy the address from the browser) and run this again with --atonce <link> added. If they have none, run this again with --atonce ${atonceUrl()} added.`;
 
 export const nodeIsSupported = (version) => {
   const [major, minor] = version.split('.').map(Number);
@@ -40,6 +50,35 @@ export const figmaKey = (link) => {
 // The design system a link opens, or null when it is only the address of Atonce.
 export const referenceIn = (link) => (/\/builder\/[^/?#]+/.test(link) ? nameFrom(link) : null);
 
+// A key from the file given with --keys is used before the one in .env, so its replacement is not
+// seen until the flag is dropped.
+const withoutKeysFlag = (name) => ([PROJECT_ENV, SHELL].includes(sourceOf(name)) ? '' : ' Then run this again without --keys.');
+
+// The error for a key that Figma or Atonce refuses. `fix` is what the user does when they gave the
+// key for this project. One they did not give, such as a stale one exported in the shell, is not a
+// reason to send them to create a new key.
+export const refused = (name, problem, fix, steps) => {
+  const source = sourceOf(name);
+  const advice = {
+    [PROJECT_ENV]: fix,
+    [SHELL]: `The user did not give it for this project, so do not send them to create a new one yet. Tell them that a key was found in the shell environment and that it is refused, and ask whether they have another one. Save the one they give in the project's .env: a key there is used instead of the one in the shell.`,
+  }[source] ?? `Tell the user that the key in that file is refused, and ask whether they have another one. Save the one they give in the project's .env.${withoutKeysFlag(name)}`;
+  return new Error(`${problem} It came from ${source}. ${advice} ${NO_ECHO}\n\n${steps}`);
+};
+
+// Says where an accepted key came from. One from the file the user named is copied into the
+// project's .env. One found in the shell goes into `found`: it is used only after the user says yes.
+const accepted = (root, name, service, found) => {
+  const source = sourceOf(name);
+  console.log(`ok: ${service} accepts ${name} from ${source}`);
+  if (source === SHELL) found.push(`the ${service} key`);
+  else if (source !== PROJECT_ENV) keepKey(root, name);
+};
+
+// One line for every key found in the shell, so that the user gets one question about them.
+export const askAbout = (found) =>
+  `ASK THE USER, unless they already answered this: found in the shell environment and accepted: ${found.join(' and ')}. The user did not give ${found.length > 1 ? 'them' : 'it'} for this project. Tell them what was found and that it works, and ask one question: whether to use ${found.length > 1 ? 'them' : 'it'}. After a yes, go on. After a no, ask for the key to use and save it in the project's .env: a key there is used instead of the one in the shell. ${NO_ECHO}`;
+
 const checkFigma = async (link) => {
   const response = await fetch(`https://api.figma.com/v1/files/${figmaKey(link)}?depth=1`, {
     headers: { 'X-Figma-Token': process.env.FIGMA_ACCESS_TOKEN },
@@ -48,9 +87,9 @@ const checkFigma = async (link) => {
   const reason = await response.text();
   if (response.status === 429) throw new Error('Figma asks to slow down. Wait a minute and run this again.');
   if (/invalid token|token expired/i.test(reason)) {
-    throw new Error(`Figma does not accept FIGMA_ACCESS_TOKEN: it is mistyped, revoked or expired. The user needs to copy it again or create a new one. ${NO_ECHO}\n\n${FIGMA_TOKEN_STEPS}`);
+    throw refused('FIGMA_ACCESS_TOKEN', 'Figma does not accept FIGMA_ACCESS_TOKEN: it is mistyped, revoked or expired.', 'The user needs to copy it again or create a new one.', FIGMA_TOKEN_STEPS);
   }
-  if (/scope/i.test(reason)) throw new Error(`FIGMA_ACCESS_TOKEN lacks the scope file_content:read. The user needs a new token. ${NO_ECHO}\n\n${FIGMA_TOKEN_STEPS}`);
+  if (/scope/i.test(reason)) throw refused('FIGMA_ACCESS_TOKEN', 'FIGMA_ACCESS_TOKEN lacks the scope file_content:read.', 'The user needs a new token.', FIGMA_TOKEN_STEPS);
   throw new Error(`Figma does not open ${link} for this token (${response.status}). Ask the user to open the link in the browser with the Figma account the token was created in. If it does not open, the link is wrong or the owner of the file has to share it with that account.`);
 };
 
@@ -66,8 +105,8 @@ const statusOf = async (path) => {
 // The key can download the starter template the project starts from and, when there is one, the reference.
 export const checkRead = async (reference) => {
   const starter = await statusOf(STARTER_TEMPLATE);
-  if (starter === 401) throw new Error(`ATONCE_API_TOKEN is wrong, revoked or expired. The user needs a new key. ${NO_ECHO}\n\n${apiKeySteps()}`);
-  if (starter === 403) throw new Error(`The key lacks the scope ds:read, and the scopes of a key cannot be changed. The user needs a new key. ${NO_ECHO}\n\n${apiKeySteps()}`);
+  if (starter === 401) throw refused('ATONCE_API_TOKEN', 'ATONCE_API_TOKEN is wrong, revoked or expired.', 'The user needs a new key.', apiKeySteps());
+  if (starter === 403) throw refused('ATONCE_API_TOKEN', 'ATONCE_API_TOKEN lacks the scope ds:read, and the scopes of a key cannot be changed.', 'The user needs a new key.', apiKeySteps());
   if (starter === 404) {
     throw new Error(`${atonceUrl()} does not hand out the starter template a new project starts from: its version is too old for this skill. Nothing the user can change fixes it. Tell them to ask their Atonce contact to update it, and stop here.`);
   }
@@ -121,15 +160,17 @@ export const nextCommands = (reference) =>
     .join('\n');
 
 const linksIn = (args) => {
-  const links = { '--figma': [], '--atonce': [] };
+  const links = { '--figma': [], '--atonce': [], '--keys': [] };
   for (let at = 0; at < args.length; at += 2) {
-    if (!links[args[at]] || !args[at + 1]) throw new Error('Usage: node setup.mjs [--figma <link>]... [--atonce <link>]');
+    if (!links[args[at]] || !args[at + 1]) throw new Error(USAGE);
     links[args[at]].push(args[at + 1]);
   }
-  return { figma: links['--figma'], atonceLink: links['--atonce'].at(-1) };
+  // A quoted "~/keys.env" reaches the script with the tilde in it.
+  const keysFile = links['--keys'].at(-1)?.replace(/^~(?=\/)/, homedir());
+  return { figma: links['--figma'], atonceLink: links['--atonce'].at(-1), keysFile: keysFile && resolve(keysFile) };
 };
 
-const setup = async (root, { figma, atonceLink }) => {
+const setup = async (root, { figma, atonceLink, keysFile }) => {
   if (!nodeIsSupported(process.versions.node)) {
     throw new Error(`Node.js ${process.versions.node} is too old. Ask the user to install the current LTS version from https://nodejs.org.`);
   }
@@ -139,19 +180,30 @@ const setup = async (root, { figma, atonceLink }) => {
   figma.forEach(figmaKey);
   console.log(`ok: ${figma.length} Figma link(s)`);
 
-  if (!atonceLink) throw new Error(ASK_ATONCE);
+  if (!atonceLink) {
+    loadEnv(root, [], undefined, { keysFile });
+    throw new Error(process.env.ATONCE_URL ? askForReference() : ASK_ATONCE);
+  }
   if (!isLink(atonceLink)) throw new Error(`"${atonceLink}" is not a link. It has to start with https://. ${ASK_ATONCE}`);
-  loadEnv(root, ['ATONCE_URL'], atonceLink);
+  loadEnv(root, ['ATONCE_URL'], atonceLink, { keysFile });
   checkSameAtonce(atonceLink);
   const reference = referenceIn(atonceLink);
   console.log(`ok: Atonce is at ${atonceUrl()}, ${reference ? `the reference is "${reference}"` : 'there is no reference'}`);
 
-  loadEnv(root, ['FIGMA_ACCESS_TOKEN']);
-  for (const link of figma) console.log(`ok: can read "${await checkFigma(link)}" in Figma`);
+  const found = [];
+  try {
+    loadEnv(root, ['FIGMA_ACCESS_TOKEN'], undefined, { keysFile });
+    for (const link of figma) console.log(`ok: can read "${await checkFigma(link)}" in Figma`);
+    accepted(root, 'FIGMA_ACCESS_TOKEN', 'Figma', found);
 
-  loadEnv(root, ['ATONCE_API_TOKEN']);
-  await checkRead(reference);
-  console.log(`ok: the Atonce key can download the starter template${reference ? ` and "${reference}"` : ''}`);
+    loadEnv(root, ['ATONCE_API_TOKEN'], undefined, { keysFile });
+    await checkRead(reference);
+    console.log(`ok: the Atonce key can download the starter template${reference ? ` and "${reference}"` : ''}`);
+    accepted(root, 'ATONCE_API_TOKEN', 'Atonce', found);
+  } finally {
+    // Also when the second key stops the setup: the first one still needs the user's yes.
+    if (found.length) console.log(askAbout(found));
+  }
   const problem = await uploadProblem();
   const assets = await assetsProblem();
   if (!problem && !assets) {
@@ -166,7 +218,10 @@ const setup = async (root, { figma, atonceLink }) => {
     console.log(`\nSetup is complete, except that this key cannot upload assets (icons, images, fonts): ${assets}`);
     console.log('Tell the user now and offer two ways: replace the key, now or before the upload, or upload the design system without its assets at the end.');
   }
-  if (problem || assets) console.log(`\n${apiKeySteps()}`);
+  if (problem || assets) {
+    console.log(`\nThis key came from ${sourceOf('ATONCE_API_TOKEN')}. A new one goes into the project's .env.${withoutKeysFlag('ATONCE_API_TOKEN')}`);
+    console.log(`\n${apiKeySteps()}`);
+  }
   console.log(`\n${nextCommands(reference)}`);
 };
 
@@ -189,9 +244,31 @@ const selfTest = async () => {
   assert.equal(nextCommands(null).split('atonce-download.mjs').length, 2);
   assert.match(nextCommands(null), /no reference/);
 
-  assert.deepEqual(linksIn(['--figma', 'a', '--atonce', 'x', '--figma', 'b']), { figma: ['a', 'b'], atonceLink: 'x' });
+  assert.deepEqual(linksIn(['--figma', 'a', '--atonce', 'x', '--figma', 'b']), { figma: ['a', 'b'], atonceLink: 'x', keysFile: undefined });
+  assert.equal(linksIn(['--keys', '~/keys.env']).keysFile, join(homedir(), 'keys.env'));
+  assert.equal(linksIn(['--keys', 'keys.env']).keysFile, resolve('keys.env'));
+  assert.throws(() => linksIn(['--keys']), /Usage/);
   assert.throws(() => linksIn(['--figma']), /Usage/);
   assert.throws(() => linksIn(['x', 'y']), /Usage/);
+
+  // A refused key says where it came from and never shows its value. Only one the user gave for
+  // this project sends them to create a new one.
+  const root = mkdtempSync(join(tmpdir(), 'atonce-'));
+  const keysFile = join(root, 'keys.env');
+  writeFileSync(keysFile, 'FIGMA_ACCESS_TOKEN=secret-in-file\n');
+  const refusal = (env, options) => {
+    writeFileSync(join(root, '.env'), env);
+    loadEnv(root, [], undefined, { shell: { FIGMA_ACCESS_TOKEN: 'secret-in-shell' }, ...options });
+    const { message } = refused('FIGMA_ACCESS_TOKEN', 'Refused.', 'Create a new one.', 'the steps');
+    assert.doesNotMatch(message, /secret/);
+    return message;
+  };
+  assert.match(refusal('FIGMA_ACCESS_TOKEN=secret-in-env\n'), /Refused\. It came from the project's \.env\. Create a new one\. .*\n\nthe steps$/);
+  assert.match(refusal('FIGMA_ACCESS_TOKEN=\n'), /It came from the shell environment\. .*do not send them to create a new one yet/);
+  assert.match(refusal('FIGMA_ACCESS_TOKEN=secret-in-env\n', { keysFile }), /It came from the file .*keys\.env\. .*run this again without --keys/);
+  rmSync(root, { recursive: true });
+  assert.match(askAbout(['the Figma key']), /accepted: the Figma key\. The user did not give it .* whether to use it\./);
+  assert.match(askAbout(['the Figma key', 'the Atonce key']), /accepted: the Figma key and the Atonce key\. .* one question: whether to use them\./);
 
   process.env.ATONCE_URL = 'https://atonce.example.com';
   process.env.ATONCE_API_TOKEN = 'x';
