@@ -95,9 +95,12 @@ your computer, and on Atonce what uses them shows empty until they are in the As
     job needs, and says what to ask for next. It changes nothing on Figma or Atonce.
   - `atonce-download.mjs` — starts the project from the starter template Atonce hands out, and downloads a
     reference design system into `_reference/`.
+  - `figma-node.mjs` — saves the Figma node a component or a screen is built from into `_figma/` and
+    prints its sizes, layout, colours and type.
   - `check.mjs` — checks the project before upload: every asset a source refers to exists, asset
-    files are safe, every component has a description and labels, variants are literal, and the
-    project type-checks and builds.
+    files are safe, every component has a description and labels, variants are literal, icon files
+    are shown at the size they are drawn for, every component and screen has its Figma node saved,
+    and the project type-checks and builds.
   - `atonce-upload.mjs` — uploads the sources and, if you say so, the assets.
 
 There is no project template in this skill. What a new project starts with is decided by Atonce.
@@ -110,5 +113,6 @@ There is no project template in this skill. What a new project starts with is de
 | `asset-manager/<name>/` | Its icons, images and fonts. | To the Asset Manager, if you say so |
 | `dev/`, `package.json`, `tsconfig.json`, `vite.config.ts` | The local storybook from Atonce. | No |
 | `_reference/` | A reference design system, if you gave one, to read. | No |
+| `_figma/` | The Figma nodes the components and screens are built from. | No |
 | `.env` | Your tokens. | No |
 | `.atonceignore` | The list of paths that are never uploaded. | Yes |
